@@ -68,9 +68,14 @@ test("when the history service is missing, balance and activity say private paym
  await expect(page.getByRole("button",{name:"Unlock private balance"})).toHaveCount(0);
  await expect(page.getByText("No private funds yet")).toHaveCount(0);
  await page.getByRole("navigation",{name:"Product areas"}).getByRole("link",{name:"Activity"}).click();
+ await expect(page).toHaveURL(/\/app\/activity$/);
+ await expect(page.getByRole("heading",{name:"Activity",level:1})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
+ // Wait until only the Activity page's Try again is on screen (the Balance page can linger during the transition).
+ const retry=page.getByRole("button",{name:"Try again"});
+ await expect(retry).toHaveCount(1);
  // Try again re-runs the unlock (still failing here).
- await page.getByRole("button",{name:"Try again"}).click();
+ await retry.click();
  await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
  expect((await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).filter(c=>c.startsWith("connect"))).toHaveLength(2);
 });
