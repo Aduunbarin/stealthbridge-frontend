@@ -196,3 +196,49 @@ test("balance loading ends in an error that can be retried into the loaded state
  await expect(page.getByText("7.00")).toBeVisible();
  await expect(page.getByText("We couldn't read your balance from Stellar.")).toHaveCount(0);
 });
+
+const rpcHealth=(page:Page,oldestLedger:number|null)=>page.route("https://soroban-testnet.stellar.org/**",async r=>{
+ const body=r.request().postDataJSON() as {method?:string}|null;
+ if(body?.method!=="getHealth")return r.continue();
+ if(oldestLedger===null)return r.fulfill({status:503,json:{}});
+ return r.fulfill({json:{jsonrpc:"2.0",id:1,result:{status:"healthy",latestLedger:6230590,oldestLedger,ledgerRetentionWindow:120960}}});
+});
+
+test("the first screen says private payments are paused on new devices when history is past the RPC window",async({page})=>{
+ await signIn(page);
+ await horizon(page,r=>r.fulfill({status:404,json:{}}));
+ await rpcHealth(page,6109631); // upstream pools were deployed at 6,008,353
+ await page.goto("/app");
+ const notice=page.getByTestId("history-notice");
+ await expect(notice.getByRole("heading",{name:"Private payments are paused on new devices"})).toBeVisible();
+ await expect(notice).toContainText("Funds already in the pool are safe");
+ await expect(notice).not.toContainText("used private payments before, so unlocking");
+ // Shown before any unlock attempt, above the balances.
+ const noticeBox=await notice.boundingBox();
+ const privateBox=await page.locator('section[aria-labelledby="private-title"]').boundingBox();
+ expect(noticeBox!.y).toBeLessThan(privateBox!.y);
+});
+
+test("a browser that used private payments before is told unlocking should still work",async({page})=>{
+ await signIn(page);
+ await horizon(page,r=>r.fulfill({status:404,json:{}}));
+ await rpcHealth(page,6109631);
+ await page.goto("/app/settings");
+ await page.evaluate(()=>new Promise<void>((res,rej)=>{const q=indexedDB.open("stealthbridge-private",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");q.onsuccess=()=>{q.result.close();res();};q.onerror=()=>rej(q.error);}));
+ await page.goto("/app");
+ await expect(page.getByTestId("history-notice")).toContainText("This browser has used private payments before");
+});
+
+test("no pause notice when the RPC still holds the pools' history, or when it can't be checked",async({page})=>{
+ await signIn(page);
+ await horizon(page,r=>r.fulfill({status:404,json:{}}));
+ await rpcHealth(page,6000000);
+ await page.goto("/app");
+ await expect(page.getByRole("heading",{name:"Private balance",exact:true})).toBeVisible();
+ await expect(page.getByTestId("history-notice")).toHaveCount(0);
+ await page.unroute("https://soroban-testnet.stellar.org/**");
+ await rpcHealth(page,null);
+ await page.reload();
+ await expect(page.getByRole("heading",{name:"Private balance",exact:true})).toBeVisible();
+ await expect(page.getByTestId("history-notice")).toHaveCount(0);
+});

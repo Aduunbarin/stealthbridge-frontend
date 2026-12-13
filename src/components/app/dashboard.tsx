@@ -9,6 +9,7 @@ import { ReceiptList } from "@/components/app/receipt-list";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { PageHeader } from "@/components/app/page-header";
+import { HistoryNotice } from "@/components/app/history-notice";
 
 type Load = { status: "loading" } | { status: "error"; timedOut: boolean } | { status: "ready"; account: PublicAccount };
 
@@ -33,6 +34,7 @@ export function Dashboard({ address }: { address: string }) {
   return (
     <div className="sb-page">
       <PageHeader title="Balance" description="What you hold privately in the shielded pool, and publicly on Stellar." />
+      <HistoryNotice />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="sb-panel grid content-start gap-6 md:!p-8" aria-labelledby="private-title">
