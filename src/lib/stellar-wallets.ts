@@ -148,3 +148,53 @@ export async function disconnectStellarWallet(): Promise<void> {
   if (!kitPromise) return;
   try { await (await kit()).disconnect(); } catch { /* already disconnected */ }
 }
+
+/**
+ * The signed-in wallet as the SDK's signer, for private payments. Every call
+ * goes through the same kit selection the user signed in with; a wallet that
+ * answers for another account is refused. `signMessage` is offered to every
+ * wallet: the SDK checks the signature and falls back to a device key when a
+ * wallet can't sign messages (SEP-53).
+ */
+export function walletSigner(address: string): { walletId: () => Promise<string>; signer: import("@stealthbridge/sdk/private").StellarSigner } {
+  // Local test server only: a disposable Testnet key stands in for a wallet extension
+  // (scripts/testnet-app-e2e.mjs). Never honoured on a deployed host.
+  const testSigner = typeof window !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost")
+    ? (window as { __stealthbridgeTestSigner?: import("@stealthbridge/sdk/private").StellarSigner }).__stealthbridgeTestSigner : undefined;
+  if (testSigner) {
+    if (testSigner.address !== address) throw new Error("test signer is for another account");
+    return { walletId: async () => "varial", signer: testSigner };
+  }
+  const ready = async () => {
+    const k = await kit();
+    let current: string | undefined;
+    try { current = (await k.getAddress()).address; } catch { current = undefined; }
+    if (!current) current = (await k.authModal()).address;
+    if (current !== address) throw { code: -4, message: "Your wallet is on a different account than the one you signed in with." };
+    return k;
+  };
+  return {
+    // The kit remembers the wallet chosen at sign-in; reading it doesn't open the wallet.
+    walletId: async () => {
+      try { const id = localStorage.getItem("@StellarWalletsKit/selectedModuleId"); if (id) return id; } catch { /* fall through */ }
+      const k = await ready();
+      try { return k.selectedModule.productId; } catch { return "unknown"; }
+    },
+    signer: {
+      address,
+      async signTransaction(xdr, opts) {
+        const { signedTxXdr } = await (await ready()).signTransaction(xdr, { address, networkPassphrase: opts.networkPassphrase });
+        return signedTxXdr;
+      },
+      async signAuthEntry(entry, opts) {
+        const { signedAuthEntry } = await (await ready()).signAuthEntry(entry, { address, networkPassphrase: opts.networkPassphrase });
+        return signedAuthEntry;
+      },
+      async signMessage(message) {
+        const signed = await (await ready()).signMessage(message, { address, networkPassphrase: TESTNET_PASSPHRASE });
+        if (signed.signerAddress && signed.signerAddress !== address) throw { code: -4, message: "The wallet signed with a different account." };
+        return signed.signedMessage;
+      },
+    },
+  };
+}

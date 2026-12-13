@@ -8,7 +8,7 @@ const exists=path=>access(path).then(()=>true,()=>false);
 test("each workspace's navigation holds only its own screens (CLAUDE.md UX rules)",async()=>{
  const shell=await get("src/components/app-shell.tsx");
  const personal=shell.slice(shell.indexOf("const PERSONAL"),shell.indexOf("function businessItems"));
- assert.deepEqual([...personal.matchAll(/href: "([^"]+)"/g)].map(m=>m[1]),["/app","/app/send","/app/receive","/app/activity","/app/recipients"]);
+ assert.deepEqual([...personal.matchAll(/href: "([^"]+)"/g)].map(m=>m[1]),["/app","/app/send","/app/receive","/app/activity"]);
  const business=shell.slice(shell.indexOf("function businessItems"),shell.indexOf("const SETTINGS"));
  for(const label of ["Overview","Payouts","Approvals","Team","Business profile","Developers"])assert.match(business,new RegExp(`label: "${label}"`));
  // Team and Developers are for owners and admins only.
@@ -39,7 +39,8 @@ test("customer copy never says private payments are permanently unavailable, and
  const send=await get("src/components/app/send-flow.tsx");
  assert.match(send,/your address made a private payment/);
  assert.match(await get("src/components/app/shield-flow.tsx"),/Adding funds is a public Stellar transaction/);
- // No simulated success: the final step stays disabled until the SDK's private module is wired in.
- assert.match(send,/Approve and send privately<\/button>/);
- assert.match(send,/disabled aria-describedby/);
+ // No simulated success: the final step needs an unlocked private balance, and a receipt only comes from the SDK after confirmation.
+ assert.match(send,/Approve and send privately/);
+ assert.match(send,/disabled=\{status\.state !== "ready" \|\| op\.busy\}/);
+ assert.match(send,/op\.receipt \? <ConfirmedReceipt/);
 });

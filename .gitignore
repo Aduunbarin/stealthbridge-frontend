@@ -10,3 +10,6 @@ playwright-report/
 test-results/
 
 .vercel/
+
+# Stellar Private Payments client, copied from node_modules at build (scripts/spp-assets.mjs)
+public/spp/

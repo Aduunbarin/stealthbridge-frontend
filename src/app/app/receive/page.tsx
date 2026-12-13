@@ -10,7 +10,7 @@ export default async function ReceivePage() {
   const identity = await requireWalletIdentity();
   return (
     <div className="sb-page">
-      <PageHeader title="Receive" description="Share your address or a payment link. Only you will see what arrives." />
+      <PageHeader title="Receive" description="Share your address or a payment link. A private payment is visible only to you and the sender." />
       <Receive address={identity.address} />
     </div>
   );

@@ -1,152 +1,120 @@
 /**
- * Local adapter for `@stealthbridge/sdk/private` (0.4.0-next.N). Until that
- * module is published, the types below are copied verbatim from the agreed
- * contract (stealthbridge-sdk/src/private/types.ts) and no function is wired:
- * `privateClient()` returns null, so every screen shows its honest disabled
- * state. The lead replaces the body of `privateClient()` with the real client.
+ * The app's private payments client: `@stealthbridge/sdk/private` on Stellar
+ * Testnet, signing with the wallet the user signed in with.
+ *
+ * - The pinned Stellar Private Payments client (stellar-private-payments
+ *   0.5.0) is served from /spp/ (scripts/spp-assets.mjs) and loaded unbundled,
+ *   so its WebAssembly and workers resolve next to it.
+ * - Pools: upstream's EURC pool and StealthBridge's USDC pool (TESTNET_POOLS),
+ *   in upstream's deployment manifest at the pinned commit plus our pool.
+ * - Shielded keys, notes and receipts stay in this browser (IndexedDB); the
+ *   server never sees them.
  * Nothing here simulates a payment, a balance or a receipt.
  */
+import type {
+  Balances, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner,
+  WalletCapabilities,
+} from "@stealthbridge/sdk/private";
+import upstreamDeployment from "@/lib/spp/deployments.testnet.json";
 
-/** Stablecoins supported on Stellar. One SPP pool per asset. */
+export type { Balances, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner, WalletCapabilities };
+
+/** Stablecoins offered for private payments. One pool per asset. */
 export type PrivateAsset = "EURC" | "USDC";
 
-/** Decimal string with up to 7 places, e.g. "12.5". Never a float. */
-export type DecimalAmount = string;
-
-export type StellarNetwork = "testnet";
-
-/** Stellar Wallets Kit module ids (2.8.0). `varial` is the former Freighter. */
-export type WalletId =
-  | "varial" | "xbull" | "lobstr" | "albedo" | "rabet" | "hana" | "hot-wallet"
-  | "klever" | "onekey" | "bitget" | "ledger" | "trezor" | "wallet_connect"
-  | (string & {});
-
-/** One signer interface for every wallet; the app never calls a wallet API directly. */
-export interface StellarSigner {
-  readonly address: string; // G…
-  signTransaction(xdr: string, opts: { networkPassphrase: string }): Promise<string>;
-  signAuthEntry(entryXdr: string, opts: { networkPassphrase: string }): Promise<string>;
-  /** SEP-53. Absent when the wallet cannot sign arbitrary messages. */
-  signMessage?(message: string): Promise<string>;
-}
-
+export const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
+export const TESTNET_HORIZON_URL = "https://horizon-testnet.stellar.org";
+export const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
 /**
- * How shielded keys are created for this wallet:
- * - `wallet-message`: derived from a SEP-53 signMessage (same account → same keys in any SEP-53 wallet);
- * - `device-key`: a key generated and held on this device, encrypted at rest; needs a backup file.
+ * History service (upstream SPP bootnode) for pool history older than the
+ * RPC's ~7-day window. Set at build time; unset means RPC only, and a device
+ * that needs older history gets HISTORY_UNAVAILABLE. See stealthbridge-backend/indexer.
  */
-export type ShieldedKeySource = "wallet-message" | "device-key";
+export const BOOTNODE_URL = process.env.NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL?.trim() || undefined;
+/** The hidden-sender relay (BFF route for the backend's /v1/relay/private). */
+export const RELAY_URL = "/api/relay/private";
+/** Where scripts/spp-assets.mjs puts the upstream client. */
+export const SPP_BASE = "/spp/";
 
-export interface WalletCapabilities {
-  walletId: WalletId;
-  walletName: string; // e.g. "Varial (formerly Freighter)"
-  address: string;
-  signMessage: boolean;
-  signAuthEntry: boolean;
-  keySource: ShieldedKeySource;
-  hardware: boolean;
+type Sdk = typeof import("@stealthbridge/sdk/private");
+export type AppPrivateClient = ReturnType<Sdk["createPrivateClient"]>;
+
+declare global {
+  interface Window {
+    /** Browser tests on a local server only: a stand-in client (see tests/browser/private-payments.spec.ts). */
+    __stealthbridgePrivateClient?: AppPrivateClient;
+  }
 }
 
-export interface WalletOption {
-  id: WalletId;
-  name: string;
-  icon?: string;
-  installed: boolean;
-  kind: "extension" | "web" | "mobile" | "hardware";
+const localTestHost = () => typeof location !== "undefined" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+
+/** Only the plain pools (no global view key): their circuits are the ones served. */
+export function appDeployment(sdk: Pick<Sdk, "withStealthBridgePools" | "TESTNET_POOLS">) {
+  const withOurs = sdk.withStealthBridgePools(upstreamDeployment as Parameters<Sdk["withStealthBridgePools"]>[0]);
+  const wanted = new Set(Object.values(sdk.TESTNET_POOLS));
+  return { ...withOurs, pools: withOurs.pools.filter((p) => wanted.has(p.poolContractId)) };
 }
 
-/** Address others pay privately. Share as text, QR or payment link. */
-export interface ShieldedAddress {
-  /** Encoded shielded receiving key (upstream format). */
-  value: string;
-  owner: string; // the G… account
-  /** True when listed in the public key registry so payers can use the G… address. */
-  registered: boolean;
+let clientPromise: Promise<AppPrivateClient> | null = null;
+
+/** The client for this browser tab, created on first use. Browser only. */
+export function privateClient(): Promise<AppPrivateClient> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Private payments run in the browser."));
+  if (localTestHost() && window.__stealthbridgePrivateClient) return Promise.resolve(window.__stealthbridgePrivateClient);
+  clientPromise ??= (async () => {
+    const sdk = await import("@stealthbridge/sdk/private");
+    const circuitLock = await (await fetch(`${SPP_BASE}dist/circuits/circuits.json`)).json() as Record<string, unknown>;
+    const upstreamUrl = `${SPP_BASE}js/index.js`;
+    return sdk.createPrivateClient({
+      network: "testnet",
+      rpcUrl: TESTNET_RPC_URL,
+      horizonUrl: TESTNET_HORIZON_URL,
+      networkPassphrase: TESTNET_PASSPHRASE,
+      deployment: appDeployment(sdk),
+      pools: { EURC: sdk.TESTNET_POOLS.EURC, USDC: sdk.TESTNET_POOLS.USDC },
+      circuitsBaseUrl: new URL(`${SPP_BASE}dist/circuits/`, location.href).href,
+      circuitLock,
+      ...(BOOTNODE_URL ? { bootnodeUrl: BOOTNODE_URL } : {}),
+      relayUrl: RELAY_URL,
+      loadUpstream: () => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ upstreamUrl),
+    });
+  })();
+  clientPromise.catch(() => { clientPromise = null; });
+  return clientPromise;
 }
 
-export interface Balances {
-  public: Array<{ asset: PrivateAsset | "XLM"; amount: DecimalAmount }>;
-  /** From notes this device has synced; `syncedThroughLedger` says how fresh. */
-  private: Array<{ asset: PrivateAsset; amount: DecimalAmount }>;
-  syncedThroughLedger: number | null;
+/** Plain-language message for a failed private operation. Codes come from the SDK. */
+export function privateErrorMessage(e: unknown): string {
+  const code = (e as { code?: string })?.code as PrivateErrorCode | undefined;
+  const message = (e as { message?: string })?.message;
+  switch (code) {
+    case "WALLET_REJECTED": return "You declined in your wallet. Nothing was sent.";
+    case "UNSUPPORTED_WALLET": return "This wallet can't do that step. Try another Stellar wallet.";
+    case "INSUFFICIENT_BALANCE": return "Your balance isn't enough for this amount and the pool fee.";
+    case "POOL_REFUSED": return "The shielded pool refused the transaction. Nothing was sent.";
+    case "PROOF_FAILED": return message && /30 seconds/.test(message) ? message : "Building the privacy proof failed on this device. Nothing was sent.";
+    case "NETWORK": return "Stellar Testnet didn't answer. Check your connection and try again.";
+    case "KEYS_MISSING": return "Unlock your private balance first.";
+    case "INVALID_INPUT": return message ?? "Check the details and try again.";
+    case "MAINNET_BLOCKED": return "Private payments run on Stellar Testnet only.";
+    case "RELAY_UNAVAILABLE": return "The relay that hides your address isn't available right now. Nothing was sent.";
+    case "RELAY_REFUSED": return "The relay that hides your address refused this payment. Nothing was sent.";
+    case "RELAY_RATE_LIMITED": return "The relay that hides your address is busy or at its limit. Nothing was sent. Try again later.";
+    case "HISTORY_UNAVAILABLE": return "This device needs older payment history to catch up, and the history service isn't available right now. Nothing was sent. Try again later.";
+    default: return "Something went wrong. Nothing was sent.";
+  }
 }
 
-export type PaymentKind = "shield" | "private-send" | "private-receive" | "withdraw";
-
-/** What a receipt row reveals and to whom. */
-export type Visibility = "private" | "public";
-
-export interface Receipt {
-  id: string; // tx hash
-  kind: PaymentKind;
-  asset: PrivateAsset;
-  amount: DecimalAmount;
-  /** Only ever set from a confirmed ledger. */
-  confirmedAt: string; // ISO time
-  ledger: number;
-  txHash: string;
-  counterparty?: string; // shielded address or G…, known to this device only
-  rows: Array<{ label: string; value: string; visibility: Visibility }>;
-}
-
-/** Progress for long operations. Proving reports honest stages, never a fake percentage. */
-export type ProgressEvent =
-  | { stage: "preparing" }
-  | { stage: "loading-circuits"; loadedBytes: number; totalBytes: number | null }
-  | { stage: "proving"; elapsedMs: number }
-  | { stage: "awaiting-signature" }
-  | { stage: "submitting" }
-  | { stage: "awaiting-confirmation"; txHash: string }
-  | { stage: "confirmed"; txHash: string; ledger: number };
-
-export interface OperationOptions {
-  onProgress?: (event: ProgressEvent) => void;
-  signal?: AbortSignal;
-}
-
-export type PrivateErrorCode =
-  | "WALLET_REJECTED"
-  | "UNSUPPORTED_WALLET"
-  | "INSUFFICIENT_BALANCE"
-  | "POOL_REFUSED"
-  | "PROOF_FAILED"
-  | "NETWORK"
-  | "KEYS_MISSING"
-  | "INVALID_INPUT"
-  | "MAINNET_BLOCKED";
-
-export interface PrivateClient {
-  readonly network: StellarNetwork;
-  listWallets(): Promise<WalletOption[]>;
-  connect(walletId: WalletId): Promise<WalletCapabilities>;
-  capabilities(): WalletCapabilities | null;
-  disconnect(): Promise<void>;
-
-  getShieldedAddress(): Promise<ShieldedAddress>;
-  /** Opt in to the public key registry (a public transaction). */
-  register(opts?: OperationOptions): Promise<Receipt>;
-
-  shield(asset: PrivateAsset, amount: DecimalAmount, opts?: OperationOptions): Promise<Receipt>;
-  /** `to` is a shielded address, or a G… account listed in the registry. */
-  sendPrivately(to: string, asset: PrivateAsset, amount: DecimalAmount, opts?: OperationOptions): Promise<Receipt>;
-  withdraw(to: string, asset: PrivateAsset, amount: DecimalAmount, opts?: OperationOptions): Promise<Receipt>;
-
-  sync(opts?: OperationOptions): Promise<{ syncedThroughLedger: number; newReceipts: number }>;
-  balances(): Promise<Balances>;
-  receipts(): Promise<Receipt[]>;
-
-  /** Encrypted backup file (passphrase-protected). */
-  backupKeys(passphrase: string): Promise<Blob>;
-  restoreKeys(file: Blob, passphrase: string): Promise<void>;
-  /** Removes shielded keys and notes from this device. */
-  forgetKeys(): Promise<void>;
-  lastBackupAt(): Promise<string | null>;
-}
-
-/** True once the SDK's private module is wired in. Screens disable their final action until then. */
-export const PRIVATE_PAYMENTS_WIRED = false;
-
-/** The private payments client, or null until the SDK module lands. */
-export function privateClient(): PrivateClient | null {
-  return null;
+/** One line for each honest progress stage; proving shows elapsed time, never a percentage. */
+export function progressLabel(e: ProgressEvent | null): string {
+  if (!e) return "";
+  switch (e.stage) {
+    case "preparing": return "Preparing…";
+    case "loading-circuits": return "Loading the privacy circuits…";
+    case "proving": return `Building the privacy proof on this device… ${Math.round(e.elapsedMs / 1000)} s`;
+    case "awaiting-signature": return "Approve in your wallet";
+    case "submitting": return "Submitting to Stellar Testnet…";
+    case "awaiting-confirmation": return "Waiting for Stellar to confirm…";
+    case "confirmed": return "Confirmed on Stellar Testnet";
+  }
 }

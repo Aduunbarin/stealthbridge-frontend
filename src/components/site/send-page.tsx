@@ -7,20 +7,20 @@ import { ClosingCta, Faq, PageHero, SectionHead } from "@/components/site/parts"
 import { ambientLoop, DURATION, gsap, heroIntro, playOnce, revealOnScroll, usePageMotion } from "@/lib/motion";
 
 const STEPS = [
-  { title: "Add funds privately", body: "Move EURC from your Stellar wallet into the shielded pool. This step is public: the ledger shows your account and the amount.", tone: "public" },
+  { title: "Add funds privately", body: "Move EURC or USDC from your Stellar wallet into the shielded pool. This step is public: the ledger shows your account and the amount.", tone: "public" },
   { title: "Send to their private address", body: "Your browser proves the payment is valid. The ledger records a pool transaction, not who it went to or how much.", tone: "private" },
   { title: "They withdraw", body: "Your recipient takes the money out to their own Stellar address whenever they choose. Withdrawals are public too.", tone: "public" },
 ] as const;
 
 const RECIPIENT_SEES = ["The amount and the stablecoin", "That it arrived in their private balance", "A receipt on their device of what was private and what was public"];
-const PUBLIC_SEES = ["That your address made a private payment, and when", "Your deposit into the pool and its amount", "Their withdrawal and its amount, if they withdraw"];
+const PUBLIC_SEES = ["That a private payment was made, and when (with Hide my address on, a shared relay address appears instead of yours)", "Your deposit into the pool and its amount", "Their withdrawal and its amount, if they withdraw"];
 const PUBLIC_DOESNT = ["Who you paid", "How much you sent them"];
 
 const WALLETS = ["Varial (formerly Freighter)", "xBull", "LOBSTR", "Albedo", "Hana", "Rabet", "Klever", "Bitget", "OneKey and D'CENT hardware wallets"];
 
 const FAQ = [
   ["Is this real money?", "No. StealthBridge runs on Stellar Testnet with test assets. The shielded pool it uses is an unaudited developer preview, so real money stays off until it is audited."],
-  ["Which stablecoins can I send privately?", "EURC first: it has the first private pool on Stellar Testnet. USDC gets its own pool next; until then USDC can't be sent privately."],
+  ["Which stablecoins can I send privately?", "EURC and USDC. Each has its own private pool on Stellar Testnet, so a payment stays in the asset you chose."],
   ["Does my recipient need StealthBridge?", "They need a Stellar wallet and private keys for receiving, which the app creates on their device from their wallet. Then they can see the payment and withdraw it."],
   ["Is the whole journey private?", "No. Adding funds and withdrawing are public Stellar transactions. Inside the pool, who you paid and how much stay hidden. With few people using the pool, timing and amounts can still link a deposit to a withdrawal."],
   ["Can my family get cash in local currency?", "Not yet. Cash-out through regulated Stellar partners is coming next. Those partners verify identity, so they will see who is cashing out and how much."],
@@ -62,7 +62,7 @@ export function SendPage() {
         <PageHero
           kicker="StealthBridge Send"
           lines={["Close to home.", "Across borders."]}
-          lead="Send stablecoins to family abroad without the public ledger showing who you paid or how much, from the wallet you already have. EURC is the first private pool on Stellar Testnet; USDC is next."
+          lead="Send stablecoins to family abroad without the public ledger showing who you paid or how much, from the wallet you already have. EURC and USDC each have a private pool on Stellar Testnet."
           actions={<>
             <Link href="/app" className="sb-btn sb-btn-primary sb-btn-lg">Open the app <ArrowUpRight size={18} aria-hidden /></Link>
             <Link href="/privacy" className="sb-btn sb-btn-secondary sb-btn-lg">What the ledger sees <ArrowRight size={18} aria-hidden /></Link>

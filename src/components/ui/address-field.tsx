@@ -27,7 +27,7 @@ export function AddressInput({ id, value, onChange, invalid, describedBy }: { id
   return (
     <div className="relative">
       <input id={id} className="sb-input sb-mono !pr-28 !text-[14px]" value={value} onChange={(e) => onChange(e.target.value.trim())}
-        spellCheck={false} autoComplete="off" autoCapitalize="characters" maxLength={69} placeholder="G…" aria-invalid={invalid || undefined} aria-describedby={describedBy} />
+        spellCheck={false} autoComplete="off" autoCapitalize="off" maxLength={4200} placeholder="G… or sbz1:…" aria-invalid={invalid || undefined} aria-describedby={describedBy} />
       <button type="button" className="sb-btn sb-btn-ghost sb-btn-sm absolute right-1 top-1/2 -translate-y-1/2" onClick={() => void paste()}>
         <ClipboardPaste size={15} aria-hidden /> Paste
       </button>

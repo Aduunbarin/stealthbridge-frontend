@@ -85,7 +85,7 @@ export function BusinessProfile({ id }: { id: string }) {
             <h2 id="profile-title" className="sb-section-title">{b.name}</h2>
             <dl className="sb-details !mt-0">
               <dt>Status</dt><dd><Badge tone={b.status === "active" ? "private" : "public"}>{b.status === "active" ? "Active on Testnet" : "Awaiting review"}</Badge></dd>
-              <dt>Verification</dt><dd className="text-ink-2">Not verified. StealthBridge doesn&apos;t check legal identity on Testnet.</dd>
+              <dt>Verification</dt><dd className="grid gap-1"><span><Badge tone="public">Unverified (Testnet)</Badge></span><span className="text-ink-2">StealthBridge doesn&apos;t check legal identity on Testnet.</span></dd>
               <dt>Your role</dt><dd>{ROLE_LABEL[b.role]}</dd>
               <dt>Reference</dt>
               <dd className="flex flex-wrap items-center gap-2">

@@ -9,9 +9,9 @@ test("the Personal workspace holds only its own screens, with Settings at the bo
  await horizon(page,r=>r.fulfill({status:404,json:{}}));
  await page.goto("/app");
  const areas=page.getByRole("navigation",{name:"Product areas"});
- for(const [label,href] of [["Balance","/app"],["Send","/app/send"],["Receive","/app/receive"],["Activity","/app/activity"],["Recipients","/app/recipients"]])
+ for(const [label,href] of [["Balance","/app"],["Send","/app/send"],["Receive","/app/receive"],["Activity","/app/activity"]])
   await expect(areas.getByRole("link",{name:label,exact:true})).toHaveAttribute("href",href);
- await expect(areas.getByRole("link",{name:/Accounts|routes|Privacy/})).toHaveCount(0);
+ await expect(areas.getByRole("link",{name:/Accounts|routes|Privacy|Recipients/})).toHaveCount(0);
  await expect(page.getByRole("navigation",{name:"Account"}).getByRole("link",{name:"Settings"})).toHaveAttribute("href","/app/settings");
  await expect(page.getByRole("heading",{level:1})).toHaveCount(1);
  await expect(page.getByRole("navigation",{name:"Breadcrumb"})).toContainText("Personal");
@@ -34,13 +34,13 @@ test("balance separates private and public, with loading, empty, error and data 
  const hold=new Promise<void>(r=>{release=r;});
  await horizon(page,async r=>{await hold;await r.fulfill({status:503,json:{}});});
  await page.goto("/app");
- await expect(page.getByRole("heading",{name:"Private balance",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Private balance"})).toBeVisible();
  await expect(page.getByRole("status",{name:"Loading your public balance"})).toBeVisible();
  release();
  await expect(page.getByText("We couldn't read your balance from Stellar.")).toBeVisible();
  await page.unroute("https://horizon-testnet.stellar.org/**");
  await horizon(page,r=>r.fulfill({status:404,json:{}}));
- await page.locator('section[aria-labelledby="public-title"]').getByRole("button",{name:"Try again"}).click();
+ await page.getByRole("button",{name:"Try again"}).click();
  await expect(page.getByRole("heading",{name:"This account isn't on Testnet yet"})).toBeVisible();
  await page.unroute("https://horizon-testnet.stellar.org/**");
  await horizon(page,r=>r.fulfill({json:{balances:[
@@ -49,21 +49,16 @@ test("balance separates private and public, with loading, empty, error and data 
  await page.reload();
  await expect(page.getByText("1,250.50")).toBeVisible();
  await expect(page.getByText("9,999.00")).toBeVisible();
- await expect(page.getByRole("heading",{name:"Private balance unavailable"})).toBeVisible();
- await expect(page.getByRole("link",{name:"How adding funds will work"})).toHaveAttribute("href","/app/shield");
- const privatePanel=await page.locator('section[aria-labelledby="private-title"]').boundingBox();
- const publicPanel=await page.locator('section[aria-labelledby="public-title"]').boundingBox();
- expect(privatePanel).not.toBeNull();
- expect(publicPanel).not.toBeNull();
- expect(Math.abs(privatePanel!.y-publicPanel!.y)).toBeLessThan(2);
- expect(publicPanel!.x).toBeGreaterThan(privatePanel!.x+privatePanel!.width-2);
+ // The private side stays locked until the wallet unlocks it on this device; no balance is invented.
+ await expect(page.getByRole("button",{name:"Unlock private balance"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"No private funds yet"})).toHaveCount(0);
 });
 
-test("send validates, reviews what is private and public, and submits nothing yet",async({page})=>{
+test("send validates, reviews what is private and public, and needs an unlocked balance to approve",async({page})=>{
  const address=await signIn(page);
  await page.goto("/app/send");
  await page.getByRole("button",{name:"Continue"}).click();
- await expect(page.getByText("Enter the recipient's Stellar address.")).toBeVisible();
+ await expect(page.getByText("Enter the recipient's Stellar address or private address.")).toBeVisible();
  await page.getByRole("textbox",{name:"Who are you paying?"}).fill(address);
  await page.getByRole("button",{name:"Continue"}).click();
  await expect(page.getByText("That's your own address.")).toBeVisible();
@@ -74,7 +69,7 @@ test("send validates, reviews what is private and public, and submits nothing ye
  await expect(page.getByRole("heading",{name:"Review your private payment"})).toBeVisible();
  await expect(page.getByText("Only you and the recipient").first()).toBeVisible();
  await expect(page.getByText("Public on Stellar")).toBeVisible();
- await expect(page.getByText(/Nothing has been submitted/)).toBeVisible();
+ await expect(page.getByRole("button",{name:"Unlock private balance"})).toBeVisible();
  await expect(page.getByRole("button",{name:"Approve and send privately"})).toBeDisabled();
 });
 
@@ -85,10 +80,11 @@ test("receive, activity and receipt show real session data and honest empty stat
  await expect(page.locator("code[aria-label='Your Stellar address']")).toHaveText(address);
  await page.getByRole("button",{name:"Copy payment link"}).click();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toMatch(new RegExp("/app/send\\?to="+address+"$"));
+ await expect(page.getByRole("region",{name:"Receiving privately"}).getByRole("button",{name:"Unlock private balance"})).toBeVisible();
  await page.goto("/app/activity");
- await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Unlock private balance"})).toBeVisible();
  await page.goto("/app/activity/unknown");
- await expect(page.getByRole("heading",{name:"We can't find this payment"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Unlock private balance"})).toBeVisible();
  await page.goto("/app/shield");
  await page.getByRole("button",{name:"Continue"}).click();
  await expect(page.getByText("Enter an amount.")).toBeVisible();
@@ -112,8 +108,10 @@ test("settings: account, keys, privacy, network, profile and sessions, honestly"
  for(const h of ["Account","Private keys and recovery","Privacy","Network","Profile","Sessions"])
   await expect(page.getByRole("heading",{level:2,name:h,exact:true})).toBeVisible();
  await expect(page.locator("#account code")).toHaveText(address);
- await expect(page.getByRole("button",{name:"Download backup"})).toBeDisabled();
- await expect(page.getByRole("button",{name:"Remove private keys from this device"})).toBeDisabled();
+ // Keys exist only after the wallet unlocks the private balance on this device.
+ await expect(page.locator("#keys").getByRole("button",{name:"Unlock private balance"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Download backup"})).toHaveCount(0);
+ await expect(page.locator("#privacy").getByRole("link",{name:"Turn it on in Receive"})).toHaveAttribute("href","/app/receive");
  await expect(page.getByText(/Moving money into the pool|adding funds to the pool and taking them out/)).toBeVisible();
  await expect(page.locator("#network")).toContainText("Open on Testnet");
  await expect(page.locator("#network")).toContainText("roughly the last 7 days");
@@ -124,7 +122,7 @@ test("settings: account, keys, privacy, network, profile and sessions, honestly"
  await expect(page.getByText("Saved",{exact:true})).toBeVisible();
  expect(saved).toEqual({display_name:"Ada L",use_case:"both",residence_country:"NG"});
  await expect(page.getByRole("button",{name:"Sign out on this device"})).toBeVisible();
- await expect(page.getByText(/Signing out everywhere at once is coming/)).toBeVisible();
+ await expect(page.getByRole("button",{name:"Sign out everywhere"})).toBeVisible();
 });
 
 test("signed-in screens fit a phone and keep the tab bar",async({page})=>{
@@ -136,10 +134,58 @@ test("signed-in screens fit a phone and keep the tab bar",async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),path).toBeLessThanOrEqual(1);
  }
  await expect(page.getByRole("navigation",{name:"Quick navigation"}).getByRole("link",{name:"Send"})).toBeVisible();
- // The workspace switcher lives in the account sheet on a phone.
+ // With no business on the account the workspace is Personal only; the sheet holds Settings and the way to create a business.
  await page.getByRole("navigation",{name:"Quick navigation"}).getByRole("button",{name:"More"}).click();
  const sheet=page.getByRole("dialog",{name:"Account and workspaces"});
- await expect(sheet.getByRole("button",{name:/Switch workspace/})).toBeVisible();
- await expect(sheet.getByRole("link",{name:"Recipients"})).toBeVisible();
+ await expect(sheet.getByRole("button",{name:/Switch workspace/})).toHaveCount(0);
+ await expect(sheet.getByRole("link",{name:"Create a business"})).toBeVisible();
+ await expect(sheet.getByRole("link",{name:"Recipients"})).toHaveCount(0);
  await expect(sheet.getByRole("link",{name:"Settings"})).toBeVisible();
+});
+
+test("an account with no business is Personal only; saved recipients are reached from Send",async({page})=>{
+ await signIn(page);
+ await horizon(page,r=>r.fulfill({status:404,json:{}}));
+ await page.route("**/api/account/directory",r=>r.fulfill({json:{schema_version:1,network:"testnet",source:"neon-active-memberships",account_address:"x",organizations:[],has_more:false}}));
+ await page.route("**/api/account/business-onboarding",r=>r.fulfill({json:{schema_version:1,network:"testnet",source:"neon-pending-business-applications",account_address:"x",applications:[],has_more:false,organization_verified:false}}));
+ await page.goto("/app");
+ await expect(page.getByRole("button",{name:/Switch workspace/})).toHaveCount(0);
+ await expect(page.locator(".sb-sidebar").getByText("Personal",{exact:true})).toBeVisible();
+ await expect(page.locator(".sb-sidebar").getByRole("link",{name:"Create a business"})).toHaveAttribute("href","/app/business/new");
+ await page.goto("/app/send");
+ await page.getByRole("link",{name:"Saved recipients"}).click();
+ await expect(page).toHaveURL(/\/app\/recipients$/);
+});
+
+test("balance loading resolves into the loaded layout without a jump",async({page})=>{
+ await signIn(page);
+ let release:()=>void=()=>{};
+ const hold=new Promise<void>(r=>{release=r;});
+ await horizon(page,async r=>{await hold;await r.fulfill({json:{balances:[
+  {asset_type:"credit_alphanum4",asset_code:"EURC",asset_issuer:"GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO",balance:"10.0000000"},
+  {asset_type:"native",balance:"5.0000000"}]}});});
+ await page.goto("/app");
+ const panel=page.locator("section[aria-labelledby='public-title']");
+ const skeleton=page.getByTestId("balance-skeleton");
+ await expect(skeleton).toBeVisible();
+ await expect(panel).toHaveAttribute("aria-busy","true");
+ const loadingHeight=(await panel.boundingBox())!.height;
+ release();
+ await expect(skeleton).toHaveCount(0);
+ await expect(panel).toHaveAttribute("aria-busy","false");
+ await expect(panel.getByText("10.00")).toBeVisible();
+ await expect(panel.getByText("5.00")).toBeVisible();
+ expect(Math.abs((await panel.boundingBox())!.height-loadingHeight)).toBeLessThan(24);
+});
+
+test("balance loading ends in an error that can be retried into the loaded state",async({page})=>{
+ await signIn(page);
+ let calls=0;
+ await horizon(page,r=>{calls++;return calls===1?r.abort("failed"):r.fulfill({json:{balances:[{asset_type:"native",balance:"7.0000000"}]}});});
+ await page.goto("/app");
+ await expect(page.getByText("We couldn't read your balance from Stellar.")).toBeVisible();
+ await expect(page.getByTestId("balance-skeleton")).toHaveCount(0);
+ await page.getByRole("button",{name:"Try again"}).click();
+ await expect(page.getByText("7.00")).toBeVisible();
+ await expect(page.getByText("We couldn't read your balance from Stellar.")).toHaveCount(0);
 });

@@ -1,9 +1,9 @@
-import {NextRequest,NextResponse} from "next/server";
-import {SESSION_COOKIE,readWalletSession} from "@/lib/wallet-auth";
+import {NextResponse} from "next/server";
+import {currentWalletIdentity} from "@/lib/auth-server";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
-export async function GET(request:NextRequest){
- const session=readWalletSession(request.cookies.get(SESSION_COOKIE)?.value);
+export async function GET(){
+ const session=await currentWalletIdentity();
  return NextResponse.json(session?{authenticated:true,address:session.address,expires_at_unix:session.expires}:
   {authenticated:false},{headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
 }

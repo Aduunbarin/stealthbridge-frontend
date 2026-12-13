@@ -14,10 +14,10 @@ const LEDGER: { type: string; from: Cell; to: Cell; amount: Cell }[] = [
 ];
 
 const STEPS = [
-  { Icon: ArrowDownToLine, title: "Deposit: public", body: "Moving EURC into the pool is an ordinary Stellar transaction. Anyone can see your account and the amount." },
+  { Icon: ArrowDownToLine, title: "Deposit: public", body: "Moving EURC or USDC into the pool is an ordinary Stellar transaction. Anyone can see your account and the amount." },
   { Icon: EyeOff, title: "Inside the pool: hidden", body: "A private payment records a proof and some scrambled data. It doesn't show who receives it or how much." },
   { Icon: ArrowUpFromLine, title: "Withdraw: public", body: "Taking money out to a Stellar address shows that address and the amount." },
-  { Icon: Send, title: "Who submitted it: public, for now", body: "The address that submits a private payment to Stellar pays the network fee, so it is visible. Paying fees without revealing it comes later." },
+  { Icon: Send, title: "Who submitted it: a shared relay address, if you choose", body: "The address that submits a private payment to Stellar is visible. With Hide my address (on by default for sending and moving to public), a shared StealthBridge relay address submits it and pays the fee, so your address isn't shown. The relay sees that transaction and your session, never your keys, who you paid or how much. Adding funds always comes from your own address." },
 ];
 
 const STRONGER = [
@@ -29,7 +29,7 @@ const STRONGER = [
 const FAQ = [
   ["Is this real money?", "No. Everything runs on Stellar Testnet with test assets. The pool is an unaudited developer preview, so real money stays off until it is audited."],
   ["Can StealthBridge see my private payments?", "No. Your private keys, notes and proofs stay on your device. Our servers keep your profile, saved recipients and business records, not your payments."],
-  ["Which stablecoins are private?", "EURC first, which has the first private pool on Stellar Testnet. USDC gets its own pool next; until then, USDC can't be sent privately."],
+  ["Which stablecoins are private?", "EURC and USDC, each in its own private pool on Stellar Testnet. Privacy grows with the number of people using a pool."],
   ["Can a payment be shown to an auditor?", "Yes, by you: a receipt for a specific payment can be shared and checked against the ledger. Nothing else in your history is revealed."],
 ] as const;
 

@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
+import {registerSession,sessionLabel} from "@/lib/account-sessions";
 import {AUTH_COOKIE_OPTIONS,CHALLENGE_COOKIE,SESSION_COOKIE,createSession,
  validatedChallenge,validSameOrigin,verifyChallengeTransaction,verifyWalletMessage} from "@/lib/wallet-auth";
 export const dynamic="force-dynamic";
@@ -27,8 +28,11 @@ export async function POST(request:NextRequest){
   return NextResponse.json({code:"SIGNATURE_REJECTED"},{status:401,headers});
  const session=createSession(challenge);
  if(!session)return NextResponse.json({code:"SESSION_UNAVAILABLE"},{status:503,headers});
+ // Record the session server-side so it can be listed and signed out everywhere.
+ if(!await registerSession(challenge.address,session.sessionId,session.expires,sessionLabel(request.headers.get("user-agent"))))
+  return NextResponse.json({code:"SESSION_UNAVAILABLE"},{status:503,headers});
  const response=NextResponse.json({authenticated:true,address:challenge.address},{headers});
  response.cookies.delete(CHALLENGE_COOKIE);
- response.cookies.set(SESSION_COOKIE,session,{...AUTH_COOKIE_OPTIONS,maxAge:7200});
+ response.cookies.set(SESSION_COOKIE,session.token,{...AUTH_COOKIE_OPTIONS,maxAge:7200});
  return response;
 }

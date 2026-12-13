@@ -14,7 +14,7 @@ import { GITHUB_ORG } from "@/lib/site-links";
  * that submits a private payment are public. Testnet only.
  */
 
-const FOUNDATIONS = ["Zero-knowledge proofs", "Any Stellar wallet", "EURC now, USDC next", "Open source"];
+const FOUNDATIONS = ["Zero-knowledge proofs", "Any Stellar wallet", "EURC and USDC", "Open source"];
 
 const STEPS = [
   { title: "Connect any Stellar wallet", body: "Varial, xBull, LOBSTR, Albedo, hardware wallets and more. Your private keys for payments are created on your device." },
@@ -67,10 +67,10 @@ const BUILT_ON = [
 
 const FAQ = [
   ["Is this real money?", "No. StealthBridge runs on Stellar Testnet with test assets. The shielded pool it uses is unaudited, so real money stays off until audits and release checks pass."],
-  ["What exactly is private?", "Inside the shielded pool, who receives a payment and how much it is. Adding funds to the pool and taking them out are public, and so is the fact that your address made a private payment. With few people using the pool, timing and amounts can still link payments."],
+  ["What exactly is private?", "Inside the shielded pool, who receives a payment and how much it is. Adding funds to the pool and taking them out are public, and so is the address that submits a private payment: a shared StealthBridge relay address when Hide my address is on (the default), otherwise yours. With few people using the pool, timing and amounts can still link payments."],
   ["Which wallets work?", "Any Stellar wallet through Stellar Wallets Kit. Some wallets can't sign the message used to create your private keys; the app tells you what works with yours and offers a device key instead."],
   ["Can StealthBridge see my payments?", "No. Your keys, private notes and proofs never leave your device. Our servers keep your profile and saved recipients, not your payments."],
-  ["Which stablecoins?", "EURC is the first private pool on Stellar Testnet. USDC gets its own pool next; until then, USDC can't be sent privately."],
+  ["Which stablecoins?", "EURC and USDC, each with its own private pool on Stellar Testnet."],
   ["Can I send privately today?", "Sending from the app opens as soon as the full flow works end to end on Stellar Testnet. Sign in now to see your account and receiving address."],
 ] as const;
 
@@ -94,7 +94,7 @@ export function Home() {
               <span data-intro className="sb-accent block pb-[0.06em]">Not exposure.</span>
             </h1>
             <p data-intro className="sb-lead">
-              Send stablecoins across borders without the public ledger showing who you paid or how much: EURC first, USDC next. Zero-knowledge proofs on Stellar, from the wallet you already have.
+              Send stablecoins across borders without the public ledger showing who you paid or how much: EURC and USDC. Zero-knowledge proofs on Stellar, from the wallet you already have.
             </p>
             <div data-intro className="flex flex-wrap items-center gap-3 max-sm:[&>a]:w-full">
               <Link href="/app" className="sb-btn sb-btn-primary sb-btn-lg">

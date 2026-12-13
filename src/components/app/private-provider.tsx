@@ -1,0 +1,179 @@
+"use client";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { KeyRound, Loader2 } from "lucide-react";
+import {
+  privateClient, privateErrorMessage, progressLabel,
+  type AppPrivateClient, type Balances, type ProgressEvent, type Receipt, type WalletCapabilities,
+} from "@/lib/private-payments";
+import { walletSigner } from "@/lib/stellar-wallets";
+
+type Status =
+  | { state: "locked" }
+  | { state: "unlocking" }
+  | { state: "ready"; caps: WalletCapabilities }
+  | { state: "error"; message: string };
+
+type Data = { balances: Balances | null; receipts: Receipt[]; syncing: boolean; syncError: string | null };
+
+type Ctx = {
+  address: string;
+  status: Status;
+  data: Data;
+  unlock: () => Promise<void>;
+  /** Scan the pool for this device's notes, then re-read balances and receipts. */
+  refresh: () => Promise<void>;
+  /** The connected client; throws if the balance is locked. */
+  client: () => AppPrivateClient;
+  /**
+   * Runs `fn` after every earlier private call has finished. The upstream
+   * client is one WebAssembly object: two calls at once fail ("recursive use
+   * of an object"), e.g. a payment started while the balance is syncing.
+   */
+  exclusive: <T>(fn: () => Promise<T>) => Promise<T>;
+};
+
+const PrivateContext = createContext<Ctx | null>(null);
+
+export function usePrivatePayments(): Ctx {
+  const ctx = useContext(PrivateContext);
+  if (!ctx) throw new Error("usePrivatePayments outside PrivatePaymentsProvider");
+  return ctx;
+}
+
+/**
+ * Private payments for the signed-in account. Unlocking asks the wallet to
+ * sign a message that creates this account's shielded keys on this device
+ * (or, for wallets that can't sign messages, a device key). It cannot move
+ * funds. Keys and notes stay in this browser.
+ */
+export function PrivatePaymentsProvider({ address, children }: { address: string; children: ReactNode }) {
+  const [status, setStatus] = useState<Status>({ state: "locked" });
+  const [data, setData] = useState<Data>({ balances: null, receipts: [], syncing: false, syncError: null });
+  const clientRef = useRef<AppPrivateClient | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const exclusive = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = queue.current.then(fn, fn);
+    queue.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
+  const read = useCallback(async (c: AppPrivateClient, sync: boolean) => {
+    setData((d) => ({ ...d, syncing: true, syncError: null }));
+    try {
+      const { balances, receipts } = await exclusive(async () => {
+        if (sync) await c.sync();
+        return { balances: await c.balances(), receipts: await c.receipts() };
+      });
+      setData({ balances, receipts, syncing: false, syncError: null });
+    } catch (e) {
+      setData((d) => ({ ...d, syncing: false, syncError: privateErrorMessage(e) }));
+    }
+  }, [exclusive]);
+
+  const unlock = useCallback(async () => {
+    setStatus({ state: "unlocking" });
+    try {
+      const c = await privateClient();
+      const { walletId, signer } = walletSigner(address);
+      const id = await walletId();
+      const caps = await exclusive(() => c.connectSigner(id, signer));
+      clientRef.current = c;
+      setStatus({ state: "ready", caps });
+      await read(c, true);
+    } catch (e) {
+      console.error("unlock failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
+      setStatus({ state: "error", message: privateErrorMessage(e) });
+    }
+  }, [address, read, exclusive]);
+
+  const refresh = useCallback(async () => { if (clientRef.current) await read(clientRef.current, true); }, [read]);
+  const client = useCallback(() => {
+    if (!clientRef.current) throw Object.assign(new Error("locked"), { code: "KEYS_MISSING" });
+    return clientRef.current;
+  }, []);
+
+  const value = useMemo(() => ({ address, status, data, unlock, refresh, client, exclusive }), [address, status, data, unlock, refresh, client, exclusive]);
+  return <PrivateContext.Provider value={value}>{children}</PrivateContext.Provider>;
+}
+
+/** Shown wherever the private balance is needed and not yet unlocked on this device. */
+export function UnlockPrivate({ compact = false }: { compact?: boolean }) {
+  const { status, unlock } = usePrivatePayments();
+  if (status.state === "ready") return null;
+  const busy = status.state === "unlocking";
+  return (
+    <div className={compact ? "grid gap-3" : "sb-panel grid gap-4 md:!p-8"} data-testid="unlock-private">
+      <p className="m-0 flex items-start gap-2 text-[15px] text-ink-2">
+        <KeyRound size={18} className="mt-0.5 shrink-0 text-mint" aria-hidden />
+        <span>Your wallet signs a message to open your private balance on this device. It can&apos;t move funds, and your private keys never leave this browser.</span>
+      </p>
+      {status.state === "error" ? <p className="sb-field-error m-0" role="alert">{status.message}</p> : null}
+      <div>
+        <button type="button" className="sb-btn sb-btn-primary" onClick={() => void unlock()} disabled={busy} aria-busy={busy}>
+          {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Approve in your wallet…</> : <><KeyRound size={16} aria-hidden /> Unlock private balance</>}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Honest progress for a running operation: stage text, proving shows elapsed seconds only. */
+export function OperationProgress({ event }: { event: ProgressEvent | null }) {
+  if (!event) return null;
+  return (
+    <p className="m-0 flex items-center gap-2 text-[15px]" role="status" aria-live="polite" data-testid="operation-progress">
+      {event.stage === "confirmed" ? null : <Loader2 size={16} className="animate-spin text-mint" aria-hidden />}
+      {progressLabel(event)}
+    </p>
+  );
+}
+
+type OpState = { progress: ProgressEvent | null; receipt: Receipt | null; error: string | null; errorCode: string | null; busy: boolean };
+
+/**
+ * Runs one private operation with progress. The receipt only exists after
+ * Stellar confirms the transaction (the SDK reads it back from the ledger);
+ * balances and activity refresh afterwards.
+ */
+export function useOperation() {
+  const { client, refresh, exclusive } = usePrivatePayments();
+  const [op, setOp] = useState<OpState>({ progress: null, receipt: null, error: null, errorCode: null, busy: false });
+  const run = useCallback(async (go: (c: AppPrivateClient, onProgress: (e: ProgressEvent) => void) => Promise<Receipt>) => {
+    setOp({ progress: { stage: "preparing" }, receipt: null, error: null, errorCode: null, busy: true });
+    try {
+      const c = client();
+      const receipt = await exclusive(() => go(c, (e) => setOp((o) => ({ ...o, progress: e }))));
+      setOp({ progress: null, receipt, error: null, errorCode: null, busy: false });
+      void refresh();
+    } catch (e) {
+      // For support: the SDK's code and message (never keys or notes).
+      console.error("private operation failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
+      setOp({ progress: null, receipt: null, error: privateErrorMessage(e), errorCode: (e as { code?: string })?.code ?? null, busy: false });
+    }
+  }, [client, refresh, exclusive]);
+  const reset = useCallback(() => setOp({ progress: null, receipt: null, error: null, errorCode: null, busy: false }), []);
+  return { ...op, run, reset };
+}
+
+/** A confirmed receipt from the SDK: each row says whether it is private or public. */
+export function ConfirmedReceipt({ receipt }: { receipt: Receipt }) {
+  return (
+    <div className="grid gap-4" data-testid="confirmed-receipt">
+      <p className="sb-alert m-0" data-tone="success" role="status">Confirmed on Stellar Testnet in ledger {receipt.ledger.toLocaleString("en")}.</p>
+      <dl className="sb-receipt m-0">
+        {receipt.rows.map((r) => (
+          <div key={r.label} className="sb-receipt-row">
+            <dt>{r.label}</dt>
+            <dd className="sb-amount break-all">{r.value}</dd>
+            <span className="sb-receipt-who">
+              <span className={`text-[13px] font-medium ${r.visibility === "private" ? "text-mint" : "text-public"}`}>{r.visibility === "private" ? "Private" : "Public on Stellar"}</span>
+            </span>
+          </div>
+        ))}
+      </dl>
+      {receipt.txHash ? (
+        <a className="sb-link text-[14px]" href={`https://stellar.expert/explorer/testnet/tx/${receipt.txHash}`} target="_blank" rel="noreferrer">See the public transaction on Stellar Expert</a>
+      ) : null}
+    </div>
+  );
+}

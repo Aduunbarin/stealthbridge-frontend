@@ -300,6 +300,7 @@
   .sb-breadcrumb li[aria-current="page"] { color: var(--color-ink); font-weight: 600; }
   .sb-switcher { position: relative; }
   .sb-switcher-button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: var(--radius-md); border: 1px solid var(--color-line); background: rgba(255, 255, 255, 0.03); text-align: left; transition: background-color .18s, border-color .18s; }
+  .sb-switcher-button[data-static]:hover { background: rgba(255, 255, 255, 0.03); border-color: var(--color-line); }
   .sb-switcher-button:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--color-line-strong); }
   .sb-switcher-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: rgba(128, 246, 219, 0.1); color: var(--color-mint); }
   .sb-switcher-menu { position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 6px); display: grid; gap: 2px; padding: 6px; border-radius: var(--radius-md); background: var(--color-surface-2); border: 1px solid var(--color-line-strong); box-shadow: var(--shadow-float); max-height: 60vh; overflow-y: auto; animation: sb-pop 0.18s var(--ease-standard) both; }
@@ -465,4 +466,17 @@
   .sb-check-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--color-line); font-size: 14px; cursor: pointer; }
   .sb-check-chip:has(input:checked) { border-color: var(--color-line-strong); background: rgba(128, 246, 219, 0.08); }
   .sb-check-chip input { accent-color: var(--color-mint); width: 16px; height: 16px; }
+}
+
+@layer components {
+  .sb-asset-select { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
+  .sb-asset-option { position: relative; display: inline-flex; }
+  .sb-asset-option > span {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 88px; padding: 0 18px; border-radius: 99px;
+    border: 1px solid var(--color-line); background: rgba(255, 255, 255, 0.03); color: var(--color-ink-2); font-weight: 600; cursor: pointer;
+    transition: background-color .18s, border-color .18s, color .18s;
+  }
+  .sb-asset-option:hover > span { border-color: var(--color-line-strong); }
+  .sb-asset-option > input:checked + span { border-color: var(--color-mint); color: var(--color-mint); background: rgba(128, 246, 219, 0.08); }
+  .sb-asset-option > input:focus-visible + span { outline: 2px solid var(--color-mint); outline-offset: 3px; }
 }

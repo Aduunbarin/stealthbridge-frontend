@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   icons: { icon: "/brand/stealthbridge-symbol.svg" },
   title: { default: "StealthBridge | Private stablecoin payments on Stellar", template: "%s | StealthBridge" },
-  description: "Move value, not exposure. Private cross-border stablecoin payments on Stellar: send stablecoins without the public ledger showing who paid whom or how much. EURC first, USDC next. Live on Stellar Testnet.",
+  description: "Move value, not exposure. Private cross-border stablecoin payments on Stellar: send stablecoins without the public ledger showing who paid whom or how much. EURC and USDC. Live on Stellar Testnet.",
   robots: { index: true, follow: true },
   openGraph: {
     title: "StealthBridge — Move value. Not exposure.",

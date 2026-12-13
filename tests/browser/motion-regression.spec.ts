@@ -19,12 +19,13 @@ test("each hero intro finishes visible, sections reveal, no errors or overflow",
   await expect(page.getByRole("heading",{level:1})).toBeVisible();
   await page.waitForTimeout(1600);
   expect(await page.evaluate(()=>document.documentElement.classList.contains("js-motion"))).toBe(!reduced);
+  // Poll rather than trust one fixed wait: CI runners are slower than a laptop, and the intro must still finish visible.
   for(const node of await page.locator("[data-intro],[data-m]").all())
-   expect(await node.evaluate(n=>Number(getComputedStyle(n).opacity)),path).toBeGreaterThanOrEqual(0.99);
+   await expect.poll(()=>node.evaluate(n=>Number(getComputedStyle(n).opacity)),{message:path,timeout:8000}).toBeGreaterThanOrEqual(0.99);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),path).toBeLessThanOrEqual(2);
   await scrollToEnd(page);
   for(const node of await page.locator("[data-reveal]").all())
-   expect(await node.evaluate(n=>Number(getComputedStyle(n).opacity)),path).toBeGreaterThanOrEqual(0.99);
+   await expect.poll(()=>node.evaluate(n=>Number(getComputedStyle(n).opacity)),{message:path,timeout:8000}).toBeGreaterThanOrEqual(0.99);
  }
  expect(errors).toEqual([]);
 });

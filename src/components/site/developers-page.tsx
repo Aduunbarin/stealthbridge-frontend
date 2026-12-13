@@ -17,7 +17,7 @@ const HERO_SNIPPET = [
 
 const QUICKSTART = `import { AssetAmount, canonicalStellarAccountAddress } from "@stealthbridge/sdk";
 
-// Testnet EURC, the asset of the first private pool.
+// Testnet EURC; USDC has its own pool.
 const EURC = {
   network: "testnet",
   kind: "stellar-classic",
@@ -66,7 +66,7 @@ function CodeStack() {
         <pre className="sb-code m-0 !border-0 !bg-transparent">
           <code>
             <span className="text-mint">{chars.map((c, i) => <span key={i} data-m data-char>{c}</span>)}</span>
-            <span className="sb-caret" data-caret />
+            <span className="sb-caret" data-m data-caret />
             {"\n\n"}
             {HERO_SNIPPET.map((line, i) => <span key={i} data-m data-code-line className="block min-h-[1.6em]">{line}</span>)}
           </code>
@@ -90,13 +90,17 @@ export function DevelopersPage() {
     const tl = heroIntro(q);
     tl.fromTo(q("[data-board]"), { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.45 }, 0.1)
       .fromTo(q("[data-char]"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01, stagger: 0.02, ease: "none" }, 0.25)
+      // The caret appears once the command has typed, so it never sits ahead of invisible text.
+      .fromTo(q("[data-caret]"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01 }, 0.25 + 0.02 * q("[data-char]").length)
       .fromTo(q("[data-code-line]"), { autoAlpha: 0, y: 6 }, { autoAlpha: 1, y: 0, duration: 0.25, stagger: 0.05 }, 0.75)
       // The stack assembles from the ground up: Stellar, the pool, the SDK, your app.
       .fromTo(q("[data-layer]").reverse(), { autoAlpha: 0, y: 18 }, { autoAlpha: 1, y: 0, duration: 0.45, stagger: 0.1 }, 0.2);
     playOnce("developers", tl);
     revealOnScroll(el);
     const caret = q("[data-caret]");
-    return ambientLoop(gsap.to(caret, { opacity: 0, duration: 0.5, ease: "steps(1)", repeat: -1, yoyo: true }), caret[0]);
+    // Blink only after the intro, so the loop never fights the caret's entrance.
+    const blink = gsap.to(caret, { opacity: 0, duration: 0.5, ease: "steps(1)", repeat: -1, yoyo: true, delay: tl.duration() });
+    return ambientLoop(blink, caret[0]);
   });
 
   return (

@@ -10,7 +10,7 @@ export default async function Shield() {
   const identity = await requireWalletIdentity();
   return (
     <div className="sb-page max-w-[640px]">
-      <PageHeader title="Add funds privately" description="Move test EURC into the shielded pool so you can send it privately." />
+      <PageHeader title="Add funds privately" description="Move test EURC or USDC into the shielded pool so you can send it privately." />
       <ShieldFlow address={identity.address} />
     </div>
   );

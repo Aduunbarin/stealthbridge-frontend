@@ -45,7 +45,7 @@ export function BusinessOverview({ id }: { id: string }) {
               <div className="flex flex-wrap items-center gap-4">
                 <span className="sb-org-icon"><Building2 size={20} aria-hidden /></span>
                 <Badge tone={b.status === "active" ? "private" : "public"}>{b.status === "active" ? "Active on Testnet" : "Awaiting review"}</Badge>
-                <Badge>Not a verified legal entity</Badge>
+                <Badge tone="public">Unverified (Testnet)</Badge>
               </div>
               <dl className="sb-details !mt-0">
                 <dt>Your role</dt><dd><strong>{ROLE_LABEL[b.role]}</strong> <span className="text-ink-2">· {ROLE_HELP[b.role]}</span></dd>

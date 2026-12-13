@@ -78,7 +78,7 @@ test("switching workspaces changes the navigation; viewers don't see owner areas
  await page.route("https://horizon-testnet.stellar.org/**",r=>r.fulfill({status:404,json:{}}));
  await page.goto("/app");
  const areas=page.getByRole("navigation",{name:"Product areas"});
- await expect(areas.getByRole("link",{name:"Recipients"})).toBeVisible();
+ await expect(areas.getByRole("link",{name:"Activity"})).toBeVisible();
  await page.getByRole("button",{name:/Switch workspace/}).click();
  await page.getByRole("group",{name:"Workspaces"}).getByRole("link",{name:/Acme Testnet Ltd/}).click();
  await expect(page).toHaveURL(new RegExp(`/app/business/${ORG}$`));

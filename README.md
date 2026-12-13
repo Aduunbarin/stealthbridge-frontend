@@ -49,15 +49,15 @@ This repository is the customer app: the public page, the signed-in app, and the
 
 | Area | Status |
 | --- | --- |
-| Public Home, Personal, Business, Developers and Privacy pages | **Live** |
+| Public page explaining private payments, what's hidden and what's public | **Live** |
 | Sign in with a Stellar wallet (SEP-53 message, or a challenge transaction that can never execute) | **Live** |
-| Balance (public funds), Receive (your address), Privacy & data | **Live**, real session and Testnet data only |
-| Organisations, team, invitations, API keys, webhooks, saved recipients and profile settings | **Live** on Testnet; business membership does not authorize payments |
-| Shield, Send privately, scan, Withdraw, receipts | **Being built (Phase 1).** Review screens do not submit a payment. |
+| Balance (public from Horizon, private from this device's notes), Receive (your address, private address, private receiving), Activity and receipts, Settings (privacy, key backup and restore, sessions) | **Live**, real data only |
+| Organisations, team, invitations, API keys and webhooks, saved recipients, profile settings | **Live** (the backend reports what is enabled; the frontend has no feature flags) |
+| Shield, Send privately, scan, Withdraw, receipts (EURC and USDC) | **Live on Testnet** through `@stealthbridge/sdk/private`: proofs are built in the browser, and a receipt appears only after Stellar confirms the transaction. Verified end to end through the app UI (`scripts/testnet-app-e2e.mjs`). |
 | Passkey onboarding | Phase 1b |
 | Business approvals over private sends | Phase 2 |
 
-Everything runs on **Stellar Testnet with test assets.** No real money moves. The shielded pool StealthBridge uses is upstream (Nethermind's Stellar Private Payments), unaudited, with a single-party trusted setup.
+Everything runs on **Stellar Testnet with test assets.** No real money moves. The shielded pools are Nethermind's Stellar Private Payments (upstream's EURC pool, and StealthBridge's own USDC pool running upstream's pool code on upstream's verifier): unaudited, with a small trusted-setup ceremony.
 
 ## What a private payment hides
 
@@ -73,24 +73,22 @@ The app must say this, and nothing stronger, wherever it talks about privacy. Th
 
 | Route | Who | What it shows |
 | --- | --- | --- |
-| `/`, `/send`, `/business`, `/developers`, `/privacy` | Everyone | Public product pages; each has its own metadata and Open Graph image |
+| `/` | Everyone | One public page: how a private payment works (shield, send, withdraw), what the network can see, who it's for, principles, questions |
 | `/login` | Everyone | Connect a Stellar wallet and sign in |
-| `/app` | Signed in | Public Testnet balance from Stellar and the current private-rail status |
-| `/app/send` | Signed in | Send privately. Until Phase 1 it states that sending is being built and what will be private and public |
-| `/app/receive` | Signed in | Your Stellar address with copy, and how private receiving will work |
-| `/app/activity` | Signed in | Unavailable until private payment history can be verified on this device |
-| `/app/business`, `/app/business/new`, `/app/business/[id]` | Signed in | Create and choose business workspaces, view an overview and manage team access |
-| `/app/business/[id]/developers` | Business owner or admin | Manage API keys and webhooks |
-| `/app/business/[id]/payouts`, `/app/business/[id]/approvals` | Business members | Planned private payouts and approvals; no payment is submitted |
+| `/app` | Signed in | Balance: private (after you unlock it on this device) and public (read from Stellar Testnet) |
+| `/app/send`, `/app/shield`, `/app/withdraw` | Signed in | Send privately, add funds, move funds to your public balance (EURC or USDC): review of what is private and public, honest proof progress, receipt after confirmation |
+| `/app/receive` | Signed in | Your Stellar address, your private address, and turning on private receiving (a public registration) |
+| `/app/activity` | Signed in | Private payments and receipts, only after the chain confirms them |
+| `/app/business`, `/app/business/[id]` | Signed in | Register a business, organisations you belong to, team and invitations |
 | `/app/recipients` | Signed in | Saved recipients (address checked against the network, never claimed as ownership) |
-| `/app/privacy` | Signed in | What the pool hides, what stays public, what StealthBridge stores |
-| `/app/settings` | Signed in | Profile preferences and wallet access information |
+| `/app/privacy` | Signed in | Redirects to the Privacy section of Settings |
+| `/app/settings` | Signed in | Account, private keys, privacy, network status, profile, sessions |
 
-Personal navigation holds **Balance, Send, Receive, Activity and Recipients**. Business workspaces have their own Overview, Payouts and Approvals navigation, with team and developer access based on membership. Settings is in the account navigation. The workspace switcher opens personal balance, business applications or a verified organization membership; it does not grant permissions. On phones the bottom tab bar shows Balance, Send, Receive and Activity.
+The Personal workspace navigation holds only **Balance, Send, Receive, Activity** and Settings. Saved recipients are reached from Send. Once the wallet belongs to a business, a workspace switcher offers Personal and each business (Overview, Payouts, Approvals, Team, Business profile, Developers). On phones the bottom tab bar shows the first four and a More menu.
 
 ## Signing in with any Stellar wallet
 
-The login screen opens the [Stellar Wallets Kit](https://stellarwalletskit.dev) modal (`@creit-tech/stellar-wallets-kit` 2.8.0) with these modules enabled: Freighter, xBull, Albedo, LOBSTR, Rabet, Hana, Klever, OneKey, Bitget, Fordefi, CactusLink, D'CENT, Scopuly and Ghostsig. MetaMask's Stellar snap is left out until an upstream packaging bug is fixed. WalletConnect mobile wallets, Ledger and Trezor join in Phase 1, when wallet code moves behind the SDK's signer interface.
+The login screen opens the [Stellar Wallets Kit](https://stellarwalletskit.dev) modal (`@creit-tech/stellar-wallets-kit` 2.8.0) with these modules enabled: Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet, Hana, Klever, OneKey, Bitget, Fordefi, CactusLink, D'CENT, Scopuly and Ghostsig. MetaMask's Stellar snap is left out until an upstream packaging bug is fixed. HOT, Ledger, Trezor and WalletConnect mobile wallets are not offered yet: the SDK supports them, and they join when the login moves onto the SDK's wallet list (Trezor and WalletConnect also need app identity settings).
 
 Proving you control the account, without moving money:
 
@@ -98,6 +96,21 @@ Proving you control the account, without moving money:
 2. If the wallet supports **SEP-53** message signing, it signs that message.
 3. If it doesn't (some hardware and WalletConnect wallets), it signs a **challenge transaction** instead: source is your own account with sequence number 0, so the network always rejects it; its only operation is a `manage_data` entry inside the five-minute window. It can never execute or charge a fee.
 4. `POST /api/auth/verify` checks the signature against the account key and sets a **two-hour session** in an HTTP-only, `SameSite=Strict`, secure cookie (`sb_user_session`). Cross-origin requests are refused.
+
+### Wallet matrix (Testnet)
+
+What each wallet has done in the app, through its real extension and popups. Automated runs use `scripts/wallets/wallet-e2e.mjs` (Playwright Chromium, unpacked extension, disposable account, production build on `localhost` with Document-Isolation-Policy). "Manual" rows wait for a person to run the checklist in the workspace `PROGRESS.md`.
+
+| Wallet | Sign in | Private keys from | Add funds | Send privately | Move to public | Receive | How verified |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Varial 5.53.1 | yes | wallet message (SEP-53) | yes `5e4c61c7…` | yes `b213379d…` | yes `4fa15c55…` | yes (fresh browser) | automated, 2026-12-07/08 |
+| xBull 1.40.0 | yes | wallet message (SEP-53) | yes `c0ae0440…` | yes `db1ad08d…` (fresh browser) | yes `2a5023b2…` | not run | automated, 2026-12-07/08 |
+| LOBSTR (extension) | not run | expected: wallet message | not run | not run | not run | not run | manual |
+| Albedo | not run | expected: device key (no SEP-53) | not run | not run | not run | not run | manual |
+| Hana, Rabet | not run | Hana: wallet message; Rabet: device key (expected) | not run | not run | not run | not run | manual |
+| WalletConnect (LOBSTR mobile), HOT, Ledger, Trezor | not offered yet | | | | | | see above |
+
+Fresh-browser runs need pool history older than the RPC's ~7 days, so they used the history service (`NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL`, `stealthbridge-backend/indexer`). Funds are Testnet USDC; the Testnet DEX has no EURC path to buy test funds from.
 
 ## How the app talks to the backend
 
@@ -134,12 +147,12 @@ BFF routes in `src/app/api/`:
 ```text
 src/
   app/
-    page.tsx                public home page (components/home.tsx)
-    send/, business/, developers/, privacy/    public product pages
+    page.tsx                public page (components/home.tsx)
     login/                  wallet sign-in
     app/                    signed-in screens (send, receive, activity, business, recipients, privacy, settings)
     api/                    BFF route handlers
-    globals.css             Tailwind 4 @theme tokens and the sb-* component layer
+    design-system.css       tokens and component styles (DESIGN.md)
+    globals.css                  Tailwind 4 @theme tokens and the sb-* component layer
   components/
     app/                    dashboard, receive, activity, recipients, private-rail-status
     business/               business workspace
@@ -148,7 +161,7 @@ src/
   lib/                      session, BFF signing, validators for backend responses, wallet kit wiring
 tests/
   *.test.mjs                node tests (validators, BFF contracts, navigation, copy rules)
-  browser/*.spec.ts         Playwright (public pages, sign-in, app screens, workspaces, motion)
+  browser/*.spec.ts         Playwright (public page, sign-in, app screens, recipients, motion)
 scripts/                    landing and SEO verification, read-only customer smoke
 ```
 
@@ -169,19 +182,20 @@ npm run dev                                                   # http://localhost
 
 Install a Stellar wallet extension (Freighter, xBull, …), switch it to **Testnet**, fund the account with [Friendbot](https://laboratory.stellar.org/#account-creator?network=test) if you like, and sign in.
 
-## Configuration
+## Configuration and feature flags
 
-All variables are read on the server only.
+The frontend has **no feature flags**: released features are on, and the backend decides what can run (`/api/diagnostics/features`, shown under Settings → Network). Names only below; never commit values.
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `STEALTHBRIDGE_WEB_SESSION_SECRET` | yes | Signs the challenge and session cookies |
-| `STEALTHBRIDGE_API_URL` | for signed-in screens | Backend base URL |
-| `STEALTHBRIDGE_ACCOUNT_BRIDGE_SECRET` | for signed-in screens | HMAC secret shared with the backend (≥ 32 bytes) |
+| Variable | Read by | Required | Default | What it gates |
+| --- | --- | --- | --- | --- |
+| `STEALTHBRIDGE_WEB_SESSION_SECRET` | server (`src/lib/wallet-auth.ts`) | yes | none | Signing of the sign-in challenge and session cookies. Without it nobody can sign in |
+| `STEALTHBRIDGE_API_URL` | server (BFF routes, `src/lib/bff.ts`) | no | the production backend | Which backend the BFF calls. Empty string means no backend (used by tests) |
+| `STEALTHBRIDGE_ACCOUNT_BRIDGE_SECRET` | server (BFF routes) | for signed-in data | none | HMAC secret shared with the backend (at least 32 bytes). Without it, account, business, team and recipient screens show an error state |
+| `NODE_ENV` | server (`src/lib/wallet-auth.ts`) | set by Next.js | by command | Marks the session cookie `Secure` in production |
+| `NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL` | browser, inlined at build (`src/lib/private-payments.ts`) | for new devices once pool history is older than ~7 days | none (RPC only) | The history service (upstream SPP bootnode, `stealthbridge-backend/indexer`) the private client uses for ledgers the public RPC no longer keeps. It sees the visitor's IP and timing, never keys or notes. Without it a device that must rebuild older history gets "history service isn't available" and nothing is sent |
+| `DEBUG_POPUPS`, `DEBUG_DIR`, `HEADED` | `scripts/wallets/wallet-e2e.mjs` | no | off; OS temp folder; headless | Log each wallet popup's buttons and save screenshots (to `DEBUG_DIR`) when a step fails; `HEADED=1` shows the browser |
+| `STEALTHBRIDGE_SMOKE_ORIGIN` | `scripts/smoke-customer-journey.mjs` | no | production URL | Which deployment the smoke script visits |
 
-CI and Vercel use `npm ci` against the committed lockfile. Released frontend features have no environment feature flags; the backend remains the authority for available operations.
-
-Never commit `.env` files or secrets.
 
 ## Scripts and checks
 
@@ -190,18 +204,21 @@ Never commit `.env` files or secrets.
 | `npm run dev` / `npm run build` / `npm run start` | Develop, build, serve |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run lint` | ESLint |
-| `npm run test:landing` | Starts the production build and checks the public pages, login, redirects, sitemap and removed routes |
-| `npm run test:seo` | Metadata, sitemap and robots rules |
+| `npm run test:landing` | Starts the production build and checks the public page, login, and that removed routes return 404 |
+| `node scripts/verify-seo.mjs` | Metadata, sitemap and robots rules |
 | `node --test --test-concurrency=1 tests/*.test.mjs` | Unit and contract tests |
-| `npm run test:browser` | Browser tests on desktop, phone and reduced-motion profiles |
+| `npm run test:browser` (`npx playwright test`) | Browser tests on desktop, phone and reduced-motion profiles |
 | `npm run smoke:customer` | Read-only signed-in smoke against a deployment you name |
+| `node scripts/spp-assets.mjs` | Copies the pinned Stellar Private Payments client and the circuits the app uses into `public/spp/` (checked against `circuits.json`); runs before `dev` and `build` |
+| `node scripts/wallets/wallet-e2e.mjs --wallet varial\|xbull --ext <unpacked extension> --accounts <accounts.json>` | A private payment through the app with a **real wallet extension** and its own popups: connect, unlock, register, shield, send, withdraw, scan (`--steps`). Accounts are disposable Testnet keys (`scripts/wallets/accounts.mjs` makes and funds them); never use a real wallet. Needs `npm run start` on `localhost:3200` |
+| `node scripts/testnet-app-e2e.mjs` | Shield, private send and withdraw through the app UI on Stellar Testnet against a local production server, with disposable keys in `SENDER_SECRET` and `RECIPIENT_SECRET` (a key stands in for a wallet extension on localhost only) |
 
 The full gate, also run in CI: typecheck, lint, build, landing, SEO, node tests, Playwright.
 
 ## Tests
 
-- **Node:** response validators for backend shapes, BFF signing and refusal rules, navigation, removed screens and customer copy.
-- **Playwright:** public page metadata and privacy statements, keyboard use, signed sessions, app states, workspace switching, phone layouts and reduced motion.
+- **Node (34):** response validators for every backend shape, BFF signing and refusal rules, navigation limited to the MVP screens, removed screens stay removed, and customer copy never says payments are public-only or privacy is permanently unavailable.
+- **Playwright (29):** the public page's privacy statements and keyboard-operable questions; removed pages return 404; sign-in with a real Ed25519 key over SEP-53 and over the challenge transaction (forged and cross-origin attempts fail); signed-in screens show only session data; recipients validation; phone layouts without horizontal scroll; reduced motion.
 
 Browser tests mock backend responses with fixtures that live only in tests. No runtime screen uses fake data.
 

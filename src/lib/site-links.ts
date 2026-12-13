@@ -15,7 +15,7 @@ export const SDK_INSTALL = "npm i @stealthbridge/sdk";
 
 export const REPOS = [
   { name: "stealthbridge-frontend", what: "This website and the app", licence: "Apache-2.0" },
-  { name: "stealthbridge-sdk", what: "TypeScript SDK", licence: "MIT" },
-  { name: "stealthbridge-backend", what: "API, organisations and webhooks", licence: "MIT" },
-  { name: "stealthbridge-contracts", what: "Pinned privacy contracts and on-chain checks", licence: "MIT" },
+  { name: "stealthbridge-sdk", what: "TypeScript SDK", licence: "Apache-2.0" },
+  { name: "stealthbridge-backend", what: "API, organisations and webhooks", licence: "Apache-2.0" },
+  { name: "stealthbridge-contracts", what: "Pinned privacy contracts and on-chain checks", licence: "Apache-2.0" },
 ] as const;

@@ -1,4 +1,4 @@
-import {createHash,createHmac,createPublicKey,randomBytes,timingSafeEqual,verify as ed25519Verify} from "node:crypto";
+import {createHash,createHmac,createPublicKey,randomBytes,randomUUID,timingSafeEqual,verify as ed25519Verify} from "node:crypto";
 import {Account,FeeBumpTransaction,Keypair,Operation,TransactionBuilder} from "@stellar/stellar-sdk";
 import {canonicalStellarAccountAddress} from "./stellar-address";
 
@@ -9,8 +9,9 @@ const MESSAGE_PREFIX="Stellar Signed Message:\n";
 const CHALLENGE_SECONDS=300;
 const SESSION_SECONDS=7200;
 type Challenge={type:"challenge";address:string;origin:string;nonce:string;expires:number;message:string};
-type Session={type:"session";address:string;issued:number;expires:number;nonce:string};
-export type WalletIdentity={address:string;expires:number};
+type Session={type:"session";address:string;issued:number;expires:number;nonce:string;sid:string};
+export type WalletIdentity={address:string;expires:number;sessionId:string};
+const SESSION_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function authSecret():string|null{
  const value=process.env.STEALTHBRIDGE_WEB_SESSION_SECRET;
@@ -100,11 +101,14 @@ export function verifyWalletMessage(address:string,message:string,signature:stri
  const digest=createHash("sha256").update(MESSAGE_PREFIX).update(message,"utf8").digest();
  try{return ed25519Verify(null,digest,createPublicKey({key:spki,format:"der",type:"spki"}),bytes);}catch{return false;}
 }
-export function createSession(challenge:Challenge,now=Math.floor(Date.now()/1000)):string|null{
+/** A signed session cookie plus its random server-side session id (registered with the backend). */
+export function createSession(challenge:Challenge,now=Math.floor(Date.now()/1000)):{token:string;sessionId:string;expires:number}|null{
  const secret=authSecret();
  if(!secret||!validExpiry(challenge.expires,now,CHALLENGE_SECONDS))return null;
- return signPayload({type:"session",address:challenge.address,issued:now,expires:now+SESSION_SECONDS,
-  nonce:randomBytes(16).toString("base64url")},secret);
+ const sid=randomUUID();
+ const expires=now+SESSION_SECONDS;
+ return {token:signPayload({type:"session",address:challenge.address,issued:now,expires,
+  nonce:randomBytes(16).toString("base64url"),sid},secret),sessionId:sid,expires};
 }
 export function readWalletSession(value:string|undefined,now=Math.floor(Date.now()/1000)):WalletIdentity|null{
  const secret=authSecret();
@@ -114,8 +118,9 @@ export function readWalletSession(value:string|undefined,now=Math.floor(Date.now
   !canonicalStellarAccountAddress(item.address)||!Number.isSafeInteger(item.issued)||
   Number(item.issued)>now+30||Number(item.issued)<now-SESSION_SECONDS-30||
   !validExpiry(item.expires,now,SESSION_SECONDS+30)||Number(item.expires)-Number(item.issued)!==SESSION_SECONDS||
-  typeof item.nonce!=="string"||!/^[A-Za-z0-9_-]{22}$/.test(item.nonce))return null;
- return {address:item.address,expires:item.expires as number};
+  typeof item.nonce!=="string"||!/^[A-Za-z0-9_-]{22}$/.test(item.nonce)||
+  typeof item.sid!=="string"||!SESSION_ID.test(item.sid))return null;
+ return {address:item.address,expires:item.expires as number,sessionId:item.sid};
 }
 export const AUTH_COOKIE_OPTIONS={
  httpOnly:true as const,sameSite:"strict" as const,secure:process.env.NODE_ENV==="production",

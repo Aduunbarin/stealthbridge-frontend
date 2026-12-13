@@ -20,7 +20,6 @@ const PERSONAL: Item[] = [
   { href: "/app/send", label: "Send", Icon: Send },
   { href: "/app/receive", label: "Receive", Icon: ArrowDownLeft },
   { href: "/app/activity", label: "Activity", Icon: Receipt },
-  { href: "/app/recipients", label: "Recipients", Icon: UsersRound },
 ];
 
 function businessItems(id: string, business: BusinessWorkspace | undefined): Item[] {
@@ -60,6 +59,8 @@ function NavLink({ item, pathname, onClick }: { item: Item; pathname: string; on
 /** Personal, each business the wallet belongs to, and "Create a business". */
 function WorkspaceSwitcher({ list, currentId, onNavigate }: { list: WorkspaceList; currentId: string | null; onNavigate?: () => void }) {
   const [open, setOpen] = useState(false);
+  // Personal only until the wallet has a business: no menu to open, just the way to create one.
+  const hasBusiness = list.state === "ready" && list.businesses.length > 0;
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -75,6 +76,22 @@ function WorkspaceSwitcher({ list, currentId, onNavigate }: { list: WorkspaceLis
   const current = currentId ? businesses.find((b) => b.id === currentId) : undefined;
   const label = currentId ? current?.name ?? "Business" : "Personal";
   const close = () => { setOpen(false); onNavigate?.(); };
+
+  if (!currentId && !hasBusiness) {
+    return (
+      <div className="grid gap-1">
+        <div className="sb-switcher-button" data-static>
+          <span className="sb-switcher-icon" aria-hidden><UserRound size={16} /></span>
+          <span className="grid min-w-0 flex-1 text-left">
+            <span className="text-[12px] text-ink-3">Workspace</span>
+            <strong className="truncate text-[15px] font-semibold">Personal</strong>
+          </span>
+        </div>
+        {list.state === "error" ? <span className="sb-switcher-note" role="alert">Your businesses couldn&apos;t be loaded.</span> : null}
+        <Link href="/app/business/new" className="sb-link px-3 text-[14px]" onClick={onNavigate}><Plus size={14} aria-hidden /> Create a business</Link>
+      </div>
+    );
+  }
 
   return (
     <div className="sb-switcher" ref={box}>
