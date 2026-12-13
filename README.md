@@ -86,6 +86,8 @@ The app must say this, and nothing stronger, wherever it talks about privacy. Th
 
 The Personal workspace navigation holds only **Balance, Send, Receive, Activity** and Settings. Saved recipients are reached from Send. Once the wallet belongs to a business, a workspace switcher offers Personal and each business (Overview, Payouts, Approvals, Team, Business profile, Developers). On phones the bottom tab bar shows the first four and a More menu.
 
+If private payments can't run on this device (for example, its history is older than the public RPC keeps and no history service is set), Balance and Activity say **Private balance unavailable** / **Activity unavailable** with the reason and a Try again button, instead of offering Unlock again or showing an empty balance. Every `/app` page has a loading state (`src/app/app/loading.tsx`) and an error boundary (`src/app/app/error.tsx`) that never suggests repeating a payment blindly.
+
 ## Signing in with any Stellar wallet
 
 The login screen opens the [Stellar Wallets Kit](https://stellarwalletskit.dev) modal (`@creit-tech/stellar-wallets-kit` 2.8.0) with these modules enabled: Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet, Hana, Klever, OneKey, Bitget, Fordefi, CactusLink, D'CENT, Scopuly and Ghostsig. MetaMask's Stellar snap is left out until an upstream packaging bug is fixed. HOT, Ledger, Trezor and WalletConnect mobile wallets are not offered yet: the SDK supports them, and they join when the login moves onto the SDK's wallet list (Trezor and WalletConnect also need app identity settings).
@@ -195,6 +197,8 @@ The frontend has **no feature flags**: released features are on, and the backend
 | `NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL` | browser, inlined at build (`src/lib/private-payments.ts`) | for new devices once pool history is older than ~7 days | none (RPC only) | The history service (upstream SPP bootnode, `stealthbridge-backend/indexer`) the private client uses for ledgers the public RPC no longer keeps. It sees the visitor's IP and timing, never keys or notes. Without it a device that must rebuild older history gets "history service isn't available" and nothing is sent |
 | `DEBUG_POPUPS`, `DEBUG_DIR`, `HEADED` | `scripts/wallets/wallet-e2e.mjs` | no | off; OS temp folder; headless | Log each wallet popup's buttons and save screenshots (to `DEBUG_DIR`) when a step fails; `HEADED=1` shows the browser |
 | `STEALTHBRIDGE_SMOKE_ORIGIN` | `scripts/smoke-customer-journey.mjs` | no | production URL | Which deployment the smoke script visits |
+
+CI and Vercel install with `npm ci` against the committed lockfile.
 
 
 ## Scripts and checks

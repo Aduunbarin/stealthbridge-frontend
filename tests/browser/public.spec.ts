@@ -42,6 +42,30 @@ test("every public page has its own hero, title and a working header",async({pag
  await expect(page.getByRole("heading",{level:1})).toHaveText(PAGES[2][1]);
 });
 
+test("each public page publishes its own metadata and Open Graph image",async({page})=>{
+ const images=new Set<string>();
+ for(const [path] of PAGES){
+  await page.goto(path);
+  const canonical=await page.locator('link[rel="canonical"]').getAttribute("href");
+  expect(new URL(canonical!).origin).toBe("https://stealthbridge.vercel.app");
+  expect(new URL(canonical!).pathname).toBe(path);
+  const description=await page.locator('meta[name="description"]').getAttribute("content");
+  expect(description?.length,path).toBeGreaterThan(40);
+  const image=await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(image,path).toBeTruthy();
+  const imageUrl=new URL(image!);
+  expect(imageUrl.origin).toBe("https://stealthbridge.vercel.app");
+  images.add(imageUrl.pathname);
+  const response=await page.request.get(imageUrl.pathname+imageUrl.search);
+  expect(response.ok(),path).toBe(true);
+  expect(response.headers()["content-type"],path).toMatch(/^image\//);
+ }
+ expect(images.size).toBe(PAGES.length);
+ const sitemap=await (await page.request.get("/sitemap.xml")).text();
+ for(const [path] of PAGES)
+  expect(sitemap).toContain(`<loc>https://stealthbridge.vercel.app${path}</loc>`);
+});
+
 test("the footer links the code, roadmap, package and security contact",async({page})=>{
  await page.goto("/privacy");
  const footer=page.getByRole("contentinfo");
@@ -49,6 +73,14 @@ test("the footer links the code, roadmap, package and security contact",async({p
  for(const [label,href] of [["GitHub","https://github.com/stealthbridge-labs"],["Roadmap","https://github.com/orgs/stealthbridge-labs/projects/1"],
   ["npm package","https://www.npmjs.com/package/@stealthbridge/sdk"],["Report a security issue",/security\/advisories\/new$/]] as const)
   await expect(footer.getByRole("link",{name:label})).toHaveAttribute("href",href);
+});
+
+test("business page shows live API access and opens workspace setup",async({page})=>{
+ await page.goto("/business");
+ const apiRow=page.locator("tr").filter({hasText:"API keys and webhooks"});
+ await reveal(apiRow);
+ await expect(apiRow.getByText("Live on Testnet")).toBeVisible();
+ await expect(page.getByRole("main").getByRole("link",{name:/Create a business workspace/}).first()).toHaveAttribute("href","/app/business/new");
 });
 
 test("audience tabs and questions work from the keyboard",async({page})=>{

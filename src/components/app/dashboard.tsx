@@ -3,9 +3,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, EyeOff, Plus, Receipt as ReceiptIcon, RefreshCw, Send, Wallet } from "lucide-react";
 import { formatAmount, readPublicAccount, type PublicAccount } from "@/lib/horizon";
-import { sortBalances } from "@/lib/assets";
-import { PRIVATE_ASSETS } from "@/lib/assets";
-import { UnlockPrivate, usePrivatePayments } from "@/components/app/private-provider";
+import { PRIVATE_ASSETS, sortBalances } from "@/lib/assets";
+import { PrivateUnavailable, UnlockPrivate, usePrivatePayments } from "@/components/app/private-provider";
 import { ReceiptList } from "@/components/app/receipt-list";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
@@ -100,6 +99,7 @@ export function Dashboard({ address }: { address: string }) {
 
 function PrivateBalance() {
   const { status, data, refresh } = usePrivatePayments();
+  if (status.state === "unavailable") return <PrivateUnavailable compact title="Private balance unavailable" />;
   if (status.state !== "ready") return <UnlockPrivate compact />;
   const held = PRIVATE_ASSETS.map((asset) => ({ asset, amount: data.balances?.private.find((b) => b.asset === asset)?.amount ?? "0" }));
   const any = held.some((b) => Number(b.amount) > 0);
@@ -137,6 +137,7 @@ function PrivateBalance() {
 
 function RecentActivity() {
   const { status, data } = usePrivatePayments();
+  if (status.state === "unavailable") return <PrivateUnavailable compact title="Activity unavailable" />;
   if (status.state === "ready" && data.receipts.length > 0) return <ReceiptList receipts={data.receipts.slice(0, 3)} />;
   return (
     <EmptyState compact icon={<ReceiptIcon size={20} aria-hidden />} title={status.state === "ready" ? "No payments yet" : "Unlock to see your private activity"}>

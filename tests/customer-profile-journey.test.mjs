@@ -7,7 +7,7 @@ test("balance reads only real public data and invents no private balance; settin
  const settings=await readFile("src/components/settings/settings.tsx","utf8");
  assert.match(home,/readPublicAccount\(address, ctl\.signal\)/);
  assert.match(horizon,/horizon-testnet\.stellar\.org/);
- assert.match(home,/No private funds yet/);
+ assert.match(home,/Private balance unavailable/);
  assert.match(settings,/Not your legal name/);
  assert.doesNotMatch(home,/localStorage|fakeBalance|mockLedger|exampleTransaction|transferFunds/);
  assert.doesNotMatch(settings,/COUNTRIES|residence_country: e|What brings you/);

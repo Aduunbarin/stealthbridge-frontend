@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { KeyRound, Loader2 } from "lucide-react";
+import { CircleSlash, KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { EmptyState } from "@/components/ui/states";
 import {
   privateClient, privateErrorMessage, progressLabel,
   type AppPrivateClient, type Balances, type ProgressEvent, type Receipt, type WalletCapabilities,
@@ -11,7 +12,12 @@ type Status =
   | { state: "locked" }
   | { state: "unlocking" }
   | { state: "ready"; caps: WalletCapabilities }
-  | { state: "error"; message: string };
+  | { state: "error"; message: string }
+  /** Private payments can't run on this device right now (not a wallet problem): say so instead of offering Unlock again. */
+  | { state: "unavailable"; message: string };
+
+/** SDK codes that mean "not on this device, not now" rather than "try unlocking again". */
+const UNAVAILABLE_CODES = new Set(["HISTORY_UNAVAILABLE", "MAINNET_BLOCKED"]);
 
 type Data = { balances: Balances | null; receipts: Receipt[]; syncing: boolean; syncError: string | null };
 
@@ -82,7 +88,8 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
       await read(c, true);
     } catch (e) {
       console.error("unlock failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
-      setStatus({ state: "error", message: privateErrorMessage(e) });
+      const code = (e as { code?: string })?.code;
+      setStatus({ state: code && UNAVAILABLE_CODES.has(code) ? "unavailable" : "error", message: privateErrorMessage(e) });
     }
   }, [address, read, exclusive]);
 
@@ -114,6 +121,21 @@ export function UnlockPrivate({ compact = false }: { compact?: boolean }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Shown instead of the Unlock button when private payments can't run on this
+ * device right now, with the reason. Nothing is invented and nothing was sent.
+ */
+export function PrivateUnavailable({ title, compact = false }: { title: string; compact?: boolean }) {
+  const { status, unlock } = usePrivatePayments();
+  if (status.state !== "unavailable") return null;
+  return (
+    <EmptyState compact={compact} icon={<CircleSlash size={20} aria-hidden />} title={title}
+      action={<button type="button" className="sb-btn sb-btn-secondary" onClick={() => void unlock()}><RefreshCw size={16} aria-hidden /> Try again</button>}>
+      {status.message}
+    </EmptyState>
   );
 }
 

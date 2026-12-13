@@ -7,8 +7,8 @@ import {signIn} from "./instruction-auth-helper";
  * client is exercised on Testnet by the SDK's browser harness and the
  * contracts' spp_e2e.sh; here we check what the app shows and when.
  */
-async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean}={}){
- await page.addInitScript(({sendFails,relayFails})=>{
+async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string}={}){
+ await page.addInitScript(({sendFails,relayFails,connectFails})=>{
   const receipts:unknown[]=[];
   const priv={EURC:"0"};
   const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -20,7 +20,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
   w.__calls=[];
   w.__stealthbridgePrivateClient={
    network:"testnet",
-   async connectSigner(walletId:string,signer:{address:string}){w.__calls.push(`connect:${walletId}`);return {walletId,walletName:"Test wallet",address:signer.address,signMessage:true,signAuthEntry:true,keySource:"wallet-message",hardware:false};},
+   async connectSigner(walletId:string,signer:{address:string}){w.__calls.push(`connect:${walletId}`);if(connectFails)throw Object.assign(new Error(connectFails),{code:connectFails});return {walletId,walletName:"Test wallet",address:signer.address,signMessage:true,signAuthEntry:true,keySource:"wallet-message",hardware:false};},
    async sync(){w.__calls.push("sync");return {syncedThroughLedger:6100000,newReceipts:0};},
    async balances(){return {public:[],private:[{asset:"EURC",amount:priv.EURC}],syncedThroughLedger:6100000};},
    async receipts(){return [...receipts];},
@@ -40,7 +40,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    async getShieldedAddress(){return {value:"sbz1:"+"a".repeat(64)+":"+"b".repeat(128),owner:"",registered:false};},
    async lastBackupAt(){return null;},
   };
- },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails});
+ },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??""});
 }
 
 test("balance stays locked until the wallet unlocks it, then shows the pool balance",async({page})=>{
@@ -53,6 +53,31 @@ test("balance stays locked until the wallet unlocks it, then shows the pool bala
  await expect(page.getByText("No private funds yet")).toBeVisible();
  await expect(page.getByText("Up to date with ledger 6,100,000.")).toBeVisible();
  expect(await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).toEqual(["connect:varial","sync"]);
+});
+
+test("when the history service is missing, balance and activity say private payments are unavailable here",async({page})=>{
+ await withFakeClient(page,{connectFails:"HISTORY_UNAVAILABLE"});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ const priv=page.locator('section[aria-labelledby="private-title"]');
+ await expect(priv.getByRole("heading",{name:"Private balance unavailable"})).toBeVisible();
+ await expect(priv).toContainText("the history service isn't available");
+ await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
+ // No Unlock button that would only fail again, and no invented balance.
+ await expect(page.getByRole("button",{name:"Unlock private balance"})).toHaveCount(0);
+ await expect(page.getByText("No private funds yet")).toHaveCount(0);
+ await page.getByRole("navigation",{name:"Product areas"}).getByRole("link",{name:"Activity"}).click();
+ await expect(page).toHaveURL(/\/app\/activity$/);
+ await expect(page.getByRole("heading",{name:"Activity",level:1})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
+ // Wait until only the Activity page's Try again is on screen (the Balance page can linger during the transition).
+ const retry=page.getByRole("button",{name:"Try again"});
+ await expect(retry).toHaveCount(1);
+ // Try again re-runs the unlock (still failing here).
+ await retry.click();
+ await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
+ expect((await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).filter(c=>c.startsWith("connect"))).toHaveLength(2);
 });
 
 test("adding funds shows honest progress and a receipt only after confirmation",async({page})=>{

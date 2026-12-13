@@ -1,5 +1,8 @@
 import {expect,test,type Page} from "@playwright/test";
 
+// Keep successful-run evidence for the public motion audit in CI.
+test.use({video:"on",trace:"on"});
+
 const PATHS=["/","/send","/business","/developers","/privacy"];
 const scrollToEnd=async(page:Page)=>{
  for(let i=0;i<60&&!(await page.evaluate(()=>innerHeight+scrollY>=document.body.scrollHeight-4));i++){await page.mouse.wheel(0,600);await page.waitForTimeout(60);}
@@ -44,4 +47,16 @@ test("ScrollTriggers do not pile up when navigating between pages",async({page},
  }
  expect(counts[1]).toBe(counts[0]);
  expect(counts[1]).toBeLessThan(40);
+});
+
+test("changing reduced-motion preference cleans up active motion",async({page},info)=>{
+ test.skip(info.project.name==="chromium-reduced-motion","starts with reduced motion");
+ await page.goto("/");
+ await page.waitForFunction(()=>typeof window.__sbScrollTriggers==="function");
+ await expect.poll(()=>page.evaluate(()=>window.__sbScrollTriggers!())).toBeGreaterThan(0);
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await expect.poll(()=>page.evaluate(()=>window.__sbScrollTriggers!())).toBe(0);
+ await expect(page.getByRole("heading",{level:1})).toBeVisible();
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await expect.poll(()=>page.evaluate(()=>window.__sbScrollTriggers!())).toBeGreaterThan(0);
 });

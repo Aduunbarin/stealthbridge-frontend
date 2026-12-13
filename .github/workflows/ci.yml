@@ -35,6 +35,7 @@ jobs:
           path: |
             test-results/**/motion-evidence/*.png
             test-results/**/*.webm
+            test-results/**/*.zip
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload Playwright failure artifacts
