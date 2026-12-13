@@ -100,6 +100,7 @@ export function privateErrorMessage(e: unknown): string {
     case "RELAY_UNAVAILABLE": return "The relay that hides your address isn't available right now. Nothing was sent.";
     case "RELAY_REFUSED": return "The relay that hides your address refused this payment. Nothing was sent.";
     case "RELAY_RATE_LIMITED": return "The relay that hides your address is busy or at its limit. Nothing was sent. Try again later.";
+    case "HISTORY_MISMATCH": return "The payment history this device received doesn't match what the private pool published on Stellar, so we've paused your private balance and payments here. Nothing was sent, and your funds in the pool are unaffected. Try again later.";
     case "HISTORY_UNAVAILABLE": return "This device needs older payment history to catch up, and the history service isn't available right now. Nothing was sent. Try again later.";
     default: return "Something went wrong. Nothing was sent.";
   }

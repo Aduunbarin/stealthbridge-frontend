@@ -7,8 +7,8 @@ import {signIn} from "./instruction-auth-helper";
  * client is exercised on Testnet by the SDK's browser harness and the
  * contracts' spp_e2e.sh; here we check what the app shows and when.
  */
-async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string}={}){
- await page.addInitScript(({sendFails,relayFails,connectFails})=>{
+async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string}={}){
+ await page.addInitScript(({sendFails,relayFails,connectFails,syncFails})=>{
   const receipts:unknown[]=[];
   const priv={EURC:"0"};
   const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -21,7 +21,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
   w.__stealthbridgePrivateClient={
    network:"testnet",
    async connectSigner(walletId:string,signer:{address:string}){w.__calls.push(`connect:${walletId}`);if(connectFails)throw Object.assign(new Error(connectFails),{code:connectFails});return {walletId,walletName:"Test wallet",address:signer.address,signMessage:true,signAuthEntry:true,keySource:"wallet-message",hardware:false};},
-   async sync(){w.__calls.push("sync");return {syncedThroughLedger:6100000,newReceipts:0};},
+   async sync(){w.__calls.push("sync");if(syncFails&&w.__calls.filter(c=>c==="sync").length>1)throw Object.assign(new Error(syncFails),{code:syncFails});return {syncedThroughLedger:6100000,newReceipts:0};},
    async balances(){return {public:[],private:[{asset:"EURC",amount:priv.EURC}],syncedThroughLedger:6100000};},
    async receipts(){return [...receipts];},
    async shield(asset:string,amount:string,o:{onProgress?:(e:unknown)=>void}){
@@ -40,7 +40,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    async getShieldedAddress(){return {value:"sbz1:"+"a".repeat(64)+":"+"b".repeat(128),owner:"",registered:false};},
    async lastBackupAt(){return null;},
   };
- },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??""});
+ },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??""});
 }
 
 test("balance stays locked until the wallet unlocks it, then shows the pool balance",async({page})=>{
@@ -78,6 +78,21 @@ test("when the history service is missing, balance and activity say private paym
  await retry.click();
  await expect(page.getByRole("heading",{name:"Activity unavailable"})).toBeVisible();
  expect((await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).filter(c=>c.startsWith("connect"))).toHaveLength(2);
+});
+
+test("history that doesn't match the pool's on-chain record hides the balance it had shown",async({page})=>{
+ await withFakeClient(page,{syncFails:"HISTORY_MISMATCH"});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByText("No private funds yet")).toBeVisible();
+ // The next check finds the synced history doesn't match the chain.
+ await page.getByRole("button",{name:"Check for new payments"}).click();
+ const priv=page.locator('section[aria-labelledby="private-title"]');
+ await expect(priv.getByRole("heading",{name:"Private balance unavailable"})).toBeVisible();
+ await expect(priv).toContainText("doesn't match what the private pool published");
+ await expect(page.getByText("No private funds yet")).toHaveCount(0);
+ await expect(page.getByText(/Up to date with ledger/)).toHaveCount(0);
 });
 
 test("adding funds shows honest progress and a receipt only after confirmation",async({page})=>{

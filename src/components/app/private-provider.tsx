@@ -17,7 +17,7 @@ type Status =
   | { state: "unavailable"; message: string };
 
 /** SDK codes that mean "not on this device, not now" rather than "try unlocking again". */
-const UNAVAILABLE_CODES = new Set(["HISTORY_UNAVAILABLE", "MAINNET_BLOCKED"]);
+const UNAVAILABLE_CODES = new Set(["HISTORY_UNAVAILABLE", "HISTORY_MISMATCH", "MAINNET_BLOCKED"]);
 
 type Data = { balances: Balances | null; receipts: Receipt[]; syncing: boolean; syncError: string | null };
 
@@ -72,6 +72,13 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
       });
       setData({ balances, receipts, syncing: false, syncError: null });
     } catch (e) {
+      const code = (e as { code?: string })?.code;
+      if (code && UNAVAILABLE_CODES.has(code)) {
+        // e.g. HISTORY_MISMATCH: what was read can't be trusted, so show none of it.
+        setData({ balances: null, receipts: [], syncing: false, syncError: null });
+        setStatus({ state: "unavailable", message: privateErrorMessage(e) });
+        return;
+      }
       setData((d) => ({ ...d, syncing: false, syncError: privateErrorMessage(e) }));
     }
   }, [exclusive]);
