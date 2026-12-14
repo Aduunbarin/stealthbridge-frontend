@@ -234,7 +234,7 @@ test("a failing unlock reports its code only, and nothing is sent unless reporti
  await signIn(page);
  await page.goto("/app");
  await page.getByRole("button",{name:"Unlock private balance"}).first().click();
- await expect(page.getByRole("alert").first()).toContainText("Stellar Testnet didn't answer");
+ await expect(page.getByTestId("unlock-private").first().getByRole("alert")).toContainText("Stellar Testnet didn't answer");
  await page.waitForTimeout(500);
  expect(reports).toHaveLength(0); // localhost never reports by default
 });
