@@ -202,6 +202,7 @@ function NetworkStatus() {
         </> : null}
       </dl>
       <p className="text-[15px] text-ink-2">Syncing finds activity from roughly the last 7 days. Older activity needs an indexer, which is coming.</p>
+      <p className="text-[15px]"><Link href="/status" className="sb-link">Full system status</Link></p>
     </Section>
   );
 }

@@ -122,6 +122,7 @@ test("settings: account, keys, privacy, network, profile and sessions, honestly"
  await expect(page.getByText(/Moving money into the pool|adding funds to the pool and taking them out/)).toBeVisible();
  await expect(page.locator("#network")).toContainText("Open on Testnet");
  await expect(page.locator("#network")).toContainText("roughly the last 7 days");
+ await expect(page.locator("#network").getByRole("link",{name:/Full system status/})).toHaveAttribute("href","/status");
  await expect(page.getByLabel("Display name")).toHaveValue("Ada");
  await expect(page.getByText(/Country of residence|What brings you/)).toHaveCount(0);
  await page.getByLabel("Display name").fill("Ada L");
