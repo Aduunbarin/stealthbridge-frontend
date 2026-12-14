@@ -38,7 +38,7 @@ function businessItems(id: string, business: BusinessWorkspace | undefined): Ite
 const SETTINGS: Item = { href: "/app/settings", label: "Settings", Icon: Settings2 };
 
 function isActive(pathname: string, item: Item) {
-  if (item.href === "/app") return pathname === "/app" || pathname.startsWith("/app/shield");
+  if (item.href === "/app") return pathname === "/app" || pathname.startsWith("/app/shield") || pathname.startsWith("/app/move");
   if (item.exact) return pathname === item.href;
   return pathname === item.href || pathname.startsWith(item.href + "/");
 }

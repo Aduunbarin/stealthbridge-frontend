@@ -12,12 +12,14 @@
  * Nothing here simulates a payment, a balance or a receipt.
  */
 import type {
-  Balances, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner,
+  Balances, MoveProgressEvent, MoveReceipt, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner,
   WalletCapabilities,
 } from "@stealthbridge/sdk/private";
 import upstreamDeployment from "@/lib/spp/deployments.testnet.json";
+import previousDeploymentFile from "@/lib/spp/previous-deployment.testnet.json";
+import { previousDeploymentFrom, type PreviousDeploymentFile } from "@/lib/previous-deployment";
 
-export type { Balances, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner, WalletCapabilities };
+export type { Balances, MoveProgressEvent, MoveReceipt, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner, WalletCapabilities };
 
 /** Stablecoins offered for private payments. One pool per asset. */
 export type PrivateAsset = "EURC" | "USDC";
@@ -35,6 +37,18 @@ export const BOOTNODE_URL = process.env.NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL?.
 export const RELAY_URL = "/api/relay/private";
 /** Where scripts/spp-assets.mjs puts the upstream client. */
 export const SPP_BASE = "/spp/";
+/**
+ * The previous pool deployment after an upstream redeploy, or null (today:
+ * none, so nothing changes). See src/lib/previous-deployment.ts.
+ */
+export const PREVIOUS_DEPLOYMENT = previousDeploymentFrom(previousDeploymentFile as PreviousDeploymentFile | null);
+/**
+ * Storage label of the current deployment. Unset until the first redeploy:
+ * then set it to a new label (e.g. "deployment-<commit>") and keep it, so the
+ * previous deployment keeps the history this browser already synced in the
+ * default storage. The SDK refuses a previous deployment sharing the label.
+ */
+export const CURRENT_STORAGE_DIRECTORY: string | undefined = undefined;
 
 type Sdk = typeof import("@stealthbridge/sdk/private");
 export type AppPrivateClient = ReturnType<Sdk["createPrivateClient"]>;
@@ -65,6 +79,14 @@ export function privateClient(): Promise<AppPrivateClient> {
     const sdk = await import("@stealthbridge/sdk/private");
     const circuitLock = await (await fetch(`${SPP_BASE}dist/circuits/circuits.json`)).json() as Record<string, unknown>;
     const upstreamUrl = `${SPP_BASE}js/index.js`;
+    const prev = PREVIOUS_DEPLOYMENT?.config;
+    const previousDeployment = prev ? {
+      ...prev,
+      ...(prev.circuitsBaseUrl ? {
+        circuitsBaseUrl: new URL(prev.circuitsBaseUrl, location.href).href,
+        circuitLock: await (await fetch(`${prev.circuitsBaseUrl}circuits.json`)).json() as Record<string, unknown>,
+      } : {}),
+    } : undefined;
     return sdk.createPrivateClient({
       network: "testnet",
       rpcUrl: TESTNET_RPC_URL,
@@ -76,6 +98,8 @@ export function privateClient(): Promise<AppPrivateClient> {
       circuitLock,
       ...(BOOTNODE_URL ? { bootnodeUrl: BOOTNODE_URL } : {}),
       relayUrl: RELAY_URL,
+      ...(CURRENT_STORAGE_DIRECTORY ? { storageDirectory: CURRENT_STORAGE_DIRECTORY } : {}),
+      ...(previousDeployment ? { previousDeployment } : {}),
       loadUpstream: () => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ upstreamUrl),
     });
   })();
@@ -102,8 +126,16 @@ export function privateErrorMessage(e: unknown): string {
     case "RELAY_RATE_LIMITED": return "The relay that hides your address is busy or at its limit. Nothing was sent. Try again later.";
     case "HISTORY_MISMATCH": return "The payment history this device received doesn't match what the private pool published on Stellar, so we've paused your private balance and payments here. Nothing was sent, and your funds in the pool are unaffected. Try again later.";
     case "HISTORY_UNAVAILABLE": return "This device needs older payment history to catch up, and the history service isn't available right now. Nothing was sent. Try again later.";
+    case "NO_PREVIOUS_DEPLOYMENT": return "There's no previous pool to move funds from. Nothing was moved.";
+    case "MOVE_INCOMPLETE": return "Your funds left the previous pool, but adding them to the updated pool didn't complete. Nothing was lost: they are in your public balance, or in your private balance if Stellar confirms the deposit late. Check your balances before trying again.";
     default: return "Something went wrong. Nothing was sent.";
   }
+}
+
+/** Progress of a move between pools: which of the two public steps, then the stage. */
+export function moveProgressLabel(e: MoveProgressEvent | null): string {
+  if (!e) return "";
+  return `${e.step === "withdraw" ? "Step 1 of 2, out of the previous pool" : "Step 2 of 2, into the updated pool"}: ${progressLabel(e)}`;
 }
 
 /** One line for each honest progress stage; proving shows elapsed time, never a percentage. */

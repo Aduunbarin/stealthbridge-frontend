@@ -7,10 +7,11 @@ import {signIn} from "./instruction-auth-helper";
  * client is exercised on Testnet by the SDK's browser harness and the
  * contracts' spp_e2e.sh; here we check what the app shows and when.
  */
-async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string;shieldFails?:string}={}){
- await page.addInitScript(({sendFails,relayFails,connectFails,syncFails,shieldFails})=>{
+async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string;shieldFails?:string;previous?:string;moveFails?:boolean}={}){
+ await page.addInitScript(({sendFails,relayFails,connectFails,syncFails,shieldFails,previous,moveFails})=>{
   const receipts:unknown[]=[];
   const priv={EURC:"0"};
+  const prev={EURC:previous||"0"};
   const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
   const receipt=(kind:string,asset:string,amount:string,txHash:string)=>({id:txHash,kind,asset,amount,confirmedAt:new Date().toISOString(),ledger:6100000,txHash,
    rows:[{label:"Amount",value:`${amount} ${asset}`,visibility:kind==="shield"||kind==="withdraw"?"public":"private"}]});
@@ -22,7 +23,28 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    network:"testnet",
    async connectSigner(walletId:string,signer:{address:string}){w.__calls.push(`connect:${walletId}`);if(connectFails)throw Object.assign(new Error(connectFails),{code:connectFails});return {walletId,walletName:"Test wallet",address:signer.address,signMessage:true,signAuthEntry:true,keySource:"wallet-message",hardware:false};},
    async sync(){w.__calls.push("sync");if(syncFails&&w.__calls.filter(c=>c==="sync").length>1)throw Object.assign(new Error(syncFails),{code:syncFails});return {syncedThroughLedger:6100000,newReceipts:0};},
-   async balances(){return {public:[],private:[{asset:"EURC",amount:priv.EURC}],syncedThroughLedger:6100000};},
+   // `previous` only when the app's client has a previous deployment, as in the SDK.
+   async balances(){return {public:[],private:[{asset:"EURC",amount:priv.EURC}],syncedThroughLedger:6100000,
+    ...(previous?{previous:{private:[{asset:"EURC",amount:prev.EURC},{asset:"USDC",amount:"0"}]}}:{})};},
+   async moveToCurrentPool(asset:string,o:{onProgress?:(e:unknown)=>void}={}){
+    w.__calls.push(`move:${asset}`);
+    const amount=prev.EURC;
+    const step=async(s:string,stages:unknown[])=>{for(const e of stages){o.onProgress?.({...(e as object),step:s});await wait(250);}};
+    await step("withdraw",[{stage:"preparing"},{stage:"proving",elapsedMs:2000},{stage:"awaiting-signature"},{stage:"awaiting-confirmation",txHash:"aa".repeat(32)},{stage:"confirmed",txHash:"aa".repeat(32),ledger:6100001}]);
+    const withdrawal={...receipt("withdraw",asset,amount,"aa".repeat(32)),ledger:6100001,counterparty:"GTESTACCOUNT"};
+    prev.EURC="0";receipts.unshift(withdrawal);
+    if(moveFails){
+     await step("deposit",[{stage:"preparing"},{stage:"proving",elapsedMs:1000},{stage:"awaiting-signature"}]);
+     throw Object.assign(new Error(`${amount} ${asset} left the previous pool and is in the public balance of GTESTACCOUNT`),{code:"MOVE_INCOMPLETE",deposit:"not-sent",depositError:"WALLET_REJECTED",withdrawal});
+    }
+    await step("deposit",[{stage:"preparing"},{stage:"proving",elapsedMs:1000},{stage:"awaiting-signature"},{stage:"awaiting-confirmation",txHash:"dd".repeat(32)},{stage:"confirmed",txHash:"dd".repeat(32),ledger:6100002}]);
+    const deposit={...receipt("shield",asset,amount,"dd".repeat(32)),ledger:6100002};
+    priv.EURC=amount;receipts.unshift(deposit);
+    return {asset,amount,withdrawal,deposit,rows:[
+     {label:"Amount moved out of the previous pool to your Stellar account",value:`${amount} ${asset}`,visibility:"public"},
+     {label:"Link between your old and new private balances",value:"Visible",visibility:"public"},
+     {label:"Your earlier private payments",value:"Still private",visibility:"private"}]};
+   },
    async receipts(){return [...receipts];},
    async shield(asset:string,amount:string,o:{onProgress?:(e:unknown)=>void}){
     // A nasty raw message on purpose: it must never reach an error report.
@@ -42,7 +64,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    async getShieldedAddress(){return {value:"sbz1:"+"a".repeat(64)+":"+"b".repeat(128),owner:"",registered:false};},
    async lastBackupAt(){return null;},
   };
- },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??"",shieldFails:opts.shieldFails??""});
+ },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??"",shieldFails:opts.shieldFails??"",previous:opts.previous??"",moveFails:!!opts.moveFails});
 }
 
 test("balance stays locked until the wallet unlocks it, then shows the pool balance",async({page})=>{
@@ -237,4 +259,65 @@ test("a failing unlock reports its code only, and nothing is sent unless reporti
  await expect(page.getByTestId("unlock-private").first().getByRole("alert")).toContainText("Stellar Testnet didn't answer");
  await page.waitForTimeout(500);
  expect(reports).toHaveLength(0); // localhost never reports by default
+});
+
+test("without a previous pool deployment the balance shows nothing about moving funds",async({page})=>{
+ await withFakeClient(page);
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByText("No private funds yet")).toBeVisible();
+ await expect(page.getByTestId("previous-pool")).toHaveCount(0);
+ await expect(page.getByText("Funds in the previous pool")).toHaveCount(0);
+ await expect(page.getByRole("link",{name:/Move your private funds/})).toHaveCount(0);
+});
+
+test("funds in the previous pool: review what is public, move with honest progress, receipt after both confirm",async({page})=>{
+ await withFakeClient(page,{previous:"12.5"});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ const prev=page.getByTestId("previous-pool");
+ await expect(prev.getByRole("heading",{name:"Funds in the previous pool"})).toBeVisible();
+ await expect(prev).toContainText("12.5");
+ await prev.getByRole("link",{name:"Move your private funds to the updated pool"}).click();
+ await expect(page).toHaveURL(/\/app\/move$/);
+ await expect(page.getByRole("heading",{name:"Review the move"})).toBeVisible();
+ // The review says what is public at both steps, and why the move is needed, before the wallet is asked.
+ const note=page.getByTestId("move-public-note");
+ await expect(note).toContainText("the amount, your account and the time at both steps");
+ await expect(note).toContainText("can link your balance in the previous pool to your balance in the updated pool");
+ await expect(page.getByText(/were updated.*both are public/)).toBeVisible();
+ await expect(page.getByText("Step 1: out of the previous pool to your Stellar account")).toBeVisible();
+ await expect(page.getByText("Step 2: from your account into the updated pool")).toBeVisible();
+ expect((await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).filter(c=>c.startsWith("move"))).toEqual([]);
+ await page.getByRole("button",{name:"Approve in your wallet"}).click();
+ const progress=page.getByTestId("move-progress");
+ await expect(progress).toContainText(/Step 1 of 2, out of the previous pool: /);
+ await expect(progress).toContainText(/Step 2 of 2, into the updated pool: /);
+ const done=page.getByTestId("move-receipt");
+ await expect(done).toContainText("Both steps confirmed on Stellar Testnet (ledgers 6,100,001 and 6,100,002)");
+ await expect(done).toContainText("Link between your old and new private balances");
+ await expect(done.getByRole("link",{name:"Step 1 on Stellar Expert"})).toHaveAttribute("href",/aaaa/);
+ await expect(done.getByRole("link",{name:"Step 2 on Stellar Expert"})).toHaveAttribute("href",/dddd/);
+ expect((await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).filter(c=>c.startsWith("move"))).toEqual(["move:EURC"]);
+ await done.getByRole("link",{name:"Back to Balance"}).click();
+ await expect(page.getByTestId("previous-pool")).toHaveCount(0);
+ await expect(page.getByTestId("private-balances")).toContainText("12.5");
+});
+
+test("a move that fails after the withdrawal says the funds are in the public balance and nothing was lost",async({page})=>{
+ await withFakeClient(page,{previous:"5",moveFails:true});
+ await signIn(page);
+ await page.goto("/app/move");
+ await page.getByRole("button",{name:"Unlock private balance"}).click();
+ await page.getByRole("button",{name:"Approve in your wallet"}).click();
+ const alert=page.getByTestId("move-incomplete");
+ await expect(alert).toContainText("5 EURC is now in your public balance. Nothing was lost.");
+ await expect(alert).toContainText("Step 1 is confirmed");
+ await expect(alert).toContainText("didn't go through");
+ await expect(alert.getByRole("link",{name:"Add funds privately"})).toHaveAttribute("href","/app/shield");
+ await expect(alert.getByRole("link",{name:"See step 1 on Stellar Expert"})).toHaveAttribute("href",/aaaa/);
+ await expect(page.getByTestId("move-receipt")).toHaveCount(0);
+ await expect(page.getByText(/Moved to the updated pool/)).toHaveCount(0);
 });

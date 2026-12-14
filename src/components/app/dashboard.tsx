@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { PageHeader } from "@/components/app/page-header";
 import { HistoryNotice } from "@/components/app/history-notice";
+import { PreviousPoolFunds } from "@/components/app/move-flow";
 
 type Load = { status: "loading" } | { status: "error"; timedOut: boolean } | { status: "ready"; account: PublicAccount };
 
@@ -132,6 +133,7 @@ function PrivateBalance() {
         {any ? <Link href="/app/shield" className="sb-btn sb-btn-ghost sb-btn-sm"><Plus size={15} aria-hidden /> Add funds</Link> : null}
         {any ? <Link href="/app/withdraw" className="sb-btn sb-btn-ghost sb-btn-sm"><ArrowUpRight size={15} aria-hidden /> Move to public</Link> : null}
       </div>
+      <PreviousPoolFunds />
       {data.balances?.syncedThroughLedger ? <p className="m-0 text-[13px] text-ink-3">Up to date with ledger {data.balances.syncedThroughLedger.toLocaleString("en")}.</p> : null}
     </div>
   );
