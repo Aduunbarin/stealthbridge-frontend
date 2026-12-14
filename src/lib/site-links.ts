@@ -2,6 +2,8 @@
 export const GITHUB_ORG = "https://github.com/stealthbridge-labs";
 /** The "StealthBridge Roadmap" GitHub Project lives under the org's projects. */
 export const ROADMAP_URL = "https://github.com/orgs/stealthbridge-labs/projects/1";
+/** Production incidents the monitor opens in the backend repo (label "incident"). */
+export const INCIDENTS_URL = "https://github.com/stealthbridge-labs/stealthbridge-backend/issues?q=is%3Aissue+label%3Aincident";
 export const NPM_PACKAGE_URL = "https://www.npmjs.com/package/@stealthbridge/sdk";
 /** SECURITY.md in every repo: GitHub private vulnerability reporting. */
 export const SECURITY_REPORT_URL = "https://github.com/stealthbridge-labs/stealthbridge-frontend/security/advisories/new";

@@ -23,12 +23,12 @@ export default defineConfig({
  projects:[
   {
    name:"chromium-desktop",
-   testMatch:[/public\.spec\.ts/,/app-screens\.spec\.ts/,/assets\.spec\.ts/,/app-motion\.spec\.ts/,/business-workspace\.spec\.ts/,/account-access\.spec\.ts/,/wallet-challenge-transaction\.spec\.ts/,/recipients-receive\.spec\.ts/,/motion-regression\.spec\.ts/,/sessions\.spec\.ts/,/private-payments\.spec\.ts/],
+   testMatch:[/public\.spec\.ts/,/app-screens\.spec\.ts/,/assets\.spec\.ts/,/app-motion\.spec\.ts/,/business-workspace\.spec\.ts/,/account-access\.spec\.ts/,/wallet-challenge-transaction\.spec\.ts/,/recipients-receive\.spec\.ts/,/motion-regression\.spec\.ts/,/sessions\.spec\.ts/,/private-payments\.spec\.ts/,/status\.spec\.ts/],
    use:{viewport:{width:1440,height:900}}
   },
   {
    name:"chromium-mobile",
-   testMatch:[/public\.spec\.ts/,/motion-regression\.spec\.ts/],
+   testMatch:[/public\.spec\.ts/,/motion-regression\.spec\.ts/,/status\.spec\.ts/],
    use:{viewport:{width:390,height:844},isMobile:true,hasTouch:true}
   },
   {

@@ -39,7 +39,7 @@ try{
  for(const phrase of ["Connect your wallet","Stellar Testnet","Connect a Stellar wallet"])assert.ok(login.includes(phrase),"/login missing "+phrase);
  console.log("PASS /login");
  const sitemap=await (await fetch(BASE+"/sitemap.xml")).text();
- for(const path of ["/send","/business","/developers","/privacy"])assert.ok(sitemap.includes("https://stealthbridge.vercel.app"+path+"<"),"sitemap missing "+path);
+ for(const path of ["/send","/business","/developers","/privacy","/status"])assert.ok(sitemap.includes("https://stealthbridge.vercel.app"+path+"<"),"sitemap missing "+path);
  console.log("PASS sitemap lists every public page");
  const platform=await fetch(BASE+"/platform",{redirect:"manual"});
  assert.equal(platform.status,308,"/platform redirects permanently");
