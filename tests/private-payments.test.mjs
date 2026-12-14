@@ -58,3 +58,9 @@ test("the history service URL is a build-time setting passed to the SDK", async 
   assert.match(src, /process\.env\.NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL/);
   assert.match(src, /bootnodeUrl: BOOTNODE_URL/);
 });
+
+test("Settings describes the live history service, not an indexer that is coming", async () => {
+  const src = await read("src/components/settings/settings.tsx");
+  assert.doesNotMatch(src, /indexer, which is coming/);
+  assert.match(src, /BOOTNODE_URL\s*\?\s*"[^"]*StealthBridge history service[^"]*never your keys/);
+});

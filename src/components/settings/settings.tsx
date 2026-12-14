@@ -8,7 +8,7 @@ import { ErrorState } from "@/components/ui/states";
 import { loadCustomerProfile, saveCustomerProfile, type ProfileInput } from "@/lib/account-profile";
 import { loadFeatureStatus, type FeatureStatus } from "@/lib/features";
 import Link from "next/link";
-import { privateErrorMessage } from "@/lib/private-payments";
+import { BOOTNODE_URL, privateErrorMessage } from "@/lib/private-payments";
 import { UnlockPrivate, usePrivatePayments } from "@/components/app/private-provider";
 import { HideSenderToggle, setHideSenderDefault, useHideSender } from "@/components/app/hide-sender";
 import { disconnectStellarWallet } from "@/lib/stellar-wallets";
@@ -201,7 +201,11 @@ function NetworkStatus() {
           <dt>Fee sponsoring</dt><dd>{FEATURE_TEXT[f.relay] ?? f.relay}</dd>
         </> : null}
       </dl>
-      <p className="text-[15px] text-ink-2">Syncing finds activity from roughly the last 7 days. Older activity needs an indexer, which is coming.</p>
+      <p className="text-[15px] text-ink-2" data-testid="history-source">
+        {BOOTNODE_URL
+          ? "Stellar keeps roughly the last 7 days of pool activity. Older activity comes from the StealthBridge history service, which stores only public pool events: it sees when this device connects, like any website, but never your keys, notes or balances."
+          : "Syncing finds activity from roughly the last 7 days. This build has no history service, so a device that needs older activity can't catch up here."}
+      </p>
       <p className="text-[15px]"><Link href="/status" className="sb-link">Full system status</Link></p>
     </Section>
   );
