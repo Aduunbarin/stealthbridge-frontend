@@ -7,8 +7,8 @@ import {signIn} from "./instruction-auth-helper";
  * client is exercised on Testnet by the SDK's browser harness and the
  * contracts' spp_e2e.sh; here we check what the app shows and when.
  */
-async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string}={}){
- await page.addInitScript(({sendFails,relayFails,connectFails,syncFails})=>{
+async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string;shieldFails?:string}={}){
+ await page.addInitScript(({sendFails,relayFails,connectFails,syncFails,shieldFails})=>{
   const receipts:unknown[]=[];
   const priv={EURC:"0"};
   const wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -25,6 +25,8 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    async balances(){return {public:[],private:[{asset:"EURC",amount:priv.EURC}],syncedThroughLedger:6100000};},
    async receipts(){return [...receipts];},
    async shield(asset:string,amount:string,o:{onProgress?:(e:unknown)=>void}){
+    // A nasty raw message on purpose: it must never reach an error report.
+    if(shieldFails)throw Object.assign(new Error(`proof failed for GABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVW sending 12.50 ${asset} to sbz1:abcd https://x.test/?k=secret#frag`),{code:shieldFails});
     o.onProgress?.({stage:"proving",elapsedMs:3000});await wait(300);
     o.onProgress?.({stage:"awaiting-signature"});await wait(300);
     o.onProgress?.({stage:"awaiting-confirmation",txHash:"ab".repeat(32)});await wait(300);
@@ -40,7 +42,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    async getShieldedAddress(){return {value:"sbz1:"+"a".repeat(64)+":"+"b".repeat(128),owner:"",registered:false};},
    async lastBackupAt(){return null;},
   };
- },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??""});
+ },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??"",shieldFails:opts.shieldFails??""});
 }
 
 test("balance stays locked until the wallet unlocks it, then shows the pool balance",async({page})=>{
@@ -191,4 +193,48 @@ test("if the relay is unavailable the app asks before sending from your own addr
  await prompt.getByRole("button",{name:"Send from my address"}).click();
  await expect(page.getByTestId("confirmed-receipt")).toBeVisible();
  expect(await calls(page)).toEqual(["send:hidden","send:own"]);
+});
+
+test("a failing operation sends exactly one scrubbed report, once per code, and the UI doesn't wait for it",async({page})=>{
+ const reports:Record<string,unknown>[]=[];
+ await page.addInitScript(()=>{(window as unknown as {__stealthbridgeReportErrors:boolean}).__stealthbridgeReportErrors=true;});
+ await page.route("https://stealthbridge-backend.vercel.app/v1/client-errors",async r=>{
+  if(r.request().method()==="OPTIONS")return r.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"content-type"}});
+  reports.push(r.request().postDataJSON());
+  await new Promise(done=>setTimeout(done,1500)); // a slow backend must not hold the screen
+  return r.fulfill({status:204,headers:{"access-control-allow-origin":"*"}});
+ });
+ await withFakeClient(page,{shieldFails:"PROOF_FAILED"});
+ await signIn(page);
+ await page.goto("/app/shield");
+ await page.getByRole("textbox",{name:/How much test EURC/}).fill("2");
+ await page.getByRole("button",{name:"Continue"}).click();
+ await page.getByRole("button",{name:"Unlock private balance"}).click();
+ const approve=page.getByRole("button",{name:"Approve in your wallet"});
+ await expect(approve).toBeEnabled();
+ await approve.click();
+ await expect(page.getByText("Building the privacy proof failed on this device. Nothing was sent.")).toBeVisible({timeout:1000});
+ await expect.poll(()=>reports.length).toBe(1);
+ // The same failure again in this page load: still one report.
+ await page.getByRole("button",{name:/Try again|Start over|Back/}).first().click().catch(()=>{});
+ await page.waitForTimeout(500);
+ expect(reports).toHaveLength(1);
+ const r=reports[0];
+ expect(Object.keys(r).sort()).toEqual(["appVersion","code","message","route","sdkVersion","userAgentFamily"]);
+ expect(r).toMatchObject({code:"PROOF_FAILED",message:"Building the privacy proof failed on this device.",route:"/app/shield",userAgentFamily:"Chrome"});
+ expect(String(r.sdkVersion)).toMatch(/^\d+\.\d+\.\d+/);
+ expect(String(r.appVersion)).toMatch(/^\d+\.\d+\.\d+/);
+ expect(JSON.stringify(r)).not.toMatch(/GABCDEFG|12\.50|sbz1|secret|frag|https?:|\?/);
+});
+
+test("a failing unlock reports its code only, and nothing is sent unless reporting is on (local server)",async({page})=>{
+ const reports:unknown[]=[];
+ await page.route("https://stealthbridge-backend.vercel.app/v1/client-errors",r=>{reports.push(r.request().postDataJSON());return r.fulfill({status:204,headers:{"access-control-allow-origin":"*"}});});
+ await withFakeClient(page,{connectFails:"NETWORK"});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByRole("alert").first()).toContainText("Stellar Testnet didn't answer");
+ await page.waitForTimeout(500);
+ expect(reports).toHaveLength(0); // localhost never reports by default
 });

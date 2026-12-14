@@ -7,6 +7,7 @@ import {
   type AppPrivateClient, type Balances, type ProgressEvent, type Receipt, type WalletCapabilities,
 } from "@/lib/private-payments";
 import { walletSigner } from "@/lib/stellar-wallets";
+import { reportClientError } from "@/lib/error-report";
 
 type Status =
   | { state: "locked" }
@@ -76,9 +77,11 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
       if (code && UNAVAILABLE_CODES.has(code)) {
         // e.g. HISTORY_MISMATCH: what was read can't be trusted, so show none of it.
         setData({ balances: null, receipts: [], syncing: false, syncError: null });
+        reportClientError(e);
         setStatus({ state: "unavailable", message: privateErrorMessage(e) });
         return;
       }
+      reportClientError(e);
       setData((d) => ({ ...d, syncing: false, syncError: privateErrorMessage(e) }));
     }
   }, [exclusive]);
@@ -96,6 +99,7 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
     } catch (e) {
       console.error("unlock failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
       const code = (e as { code?: string })?.code;
+      reportClientError(e);
       setStatus({ state: code && UNAVAILABLE_CODES.has(code) ? "unavailable" : "error", message: privateErrorMessage(e) });
     }
   }, [address, read, exclusive]);
@@ -177,6 +181,7 @@ export function useOperation() {
     } catch (e) {
       // For support: the SDK's code and message (never keys or notes).
       console.error("private operation failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
+      reportClientError(e);
       setOp({ progress: null, receipt: null, error: privateErrorMessage(e), errorCode: (e as { code?: string })?.code ?? null, busy: false });
     }
   }, [client, refresh, exclusive]);
