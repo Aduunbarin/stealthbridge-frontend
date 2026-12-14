@@ -199,6 +199,7 @@ The frontend has **no feature flags**: released features are on, and the backend
 | `NEXT_PUBLIC_SDK_VERSION` | browser, set by `next.config.ts` from the `@stealthbridge/sdk` dependency | never set by hand | the pinned SDK version | Sent with privacy-safe error reports. |
 | `DEBUG_POPUPS`, `DEBUG_DIR`, `HEADED` | `scripts/wallets/wallet-e2e.mjs` | no | off; OS temp folder; headless | Log each wallet popup's buttons and save screenshots (to `DEBUG_DIR`) when a step fails; `HEADED=1` shows the browser |
 | `STEALTHBRIDGE_SMOKE_ORIGIN` | `scripts/smoke-customer-journey.mjs` | no | production URL | Which deployment the smoke script visits |
+| `LIVE_CHECK_DIR` | `scripts/live-browser-check.mjs` | no | `live-check` | Where the live-site Chromium check (CI workflow `live-browser-check.yml`) writes its screenshots and `result.json` |
 
 CI and Vercel install with `npm ci` against the committed lockfile.
 
