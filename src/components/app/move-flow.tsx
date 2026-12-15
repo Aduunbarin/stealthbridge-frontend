@@ -27,9 +27,14 @@ export function usePreviousFunds(): Array<{ asset: PrivateAsset; amount: string 
 
 /** Balance: shown only when the previous pool holds something (or can't be read) on this device. */
 export function PreviousPoolFunds() {
-  const { status, data } = usePrivatePayments();
+  const { status, data, mode } = usePrivatePayments();
   const held = usePreviousFunds();
   const unavailable = status.state === "ready" ? data.balances?.previous?.unavailable : undefined;
+  if (mode === "passkey") {
+    return PREVIOUS_DEPLOYMENT ? (
+      <p className="m-0 text-[14px] text-ink-2" data-testid="previous-pool-passkey">A passkey account only works with the current pools. Funds you hold in a previous pool can be moved with your Stellar wallet: switch to it in Settings.</p>
+    ) : null;
+  }
   if (held.length === 0 && !unavailable) return null;
   return (
     <div className="grid gap-3 rounded-xl border border-line p-4" data-testid="previous-pool">

@@ -35,6 +35,8 @@ export const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
 export const BOOTNODE_URL = process.env.NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL?.trim() || undefined;
 /** The hidden-sender relay (BFF route for the backend's /v1/relay/private). */
 export const RELAY_URL = "/api/relay/private";
+/** The account relay (BFF route for the backend's /v1/account/smart-accounts/oz/relay): pays the fee of a passkey account's deployment and deposits. */
+export const ACCOUNT_RELAY_URL = "/api/account/smart-accounts/oz/relay";
 /** Where scripts/spp-assets.mjs puts the upstream client. */
 export const SPP_BASE = "/spp/";
 /**
@@ -98,6 +100,7 @@ export function privateClient(): Promise<AppPrivateClient> {
       circuitLock,
       ...(BOOTNODE_URL ? { bootnodeUrl: BOOTNODE_URL } : {}),
       relayUrl: RELAY_URL,
+      accountRelayUrl: ACCOUNT_RELAY_URL,
       ...(CURRENT_STORAGE_DIRECTORY ? { storageDirectory: CURRENT_STORAGE_DIRECTORY } : {}),
       ...(previousDeployment ? { previousDeployment } : {}),
       loadUpstream: () => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ upstreamUrl),
@@ -126,6 +129,10 @@ export function privateErrorMessage(e: unknown): string {
     case "RELAY_RATE_LIMITED": return "The relay that hides your address is busy or at its limit. Nothing was sent. Try again later.";
     case "HISTORY_MISMATCH": return "The payment history this device received doesn't match what the private pool published on Stellar, so we've paused your private balance and payments here. Nothing was sent, and your funds in the pool are unaffected. Try again later.";
     case "HISTORY_UNAVAILABLE": return "This device needs older payment history to catch up, and the history service isn't available right now. Nothing was sent. Try again later.";
+    case "PASSKEY_UNAVAILABLE": return "Your passkey couldn't be used here. This browser or device may not support passkeys, or the passkey didn't confirm it was you. Nothing was sent. You can use a Stellar wallet instead.";
+    case "PASSKEY_REJECTED": return "The passkey prompt was closed or declined. Nothing was sent. Try again when you're ready.";
+    case "BACKUP_REQUIRED": return "Save the encrypted backup of your private keys first. Without it, losing this device would lose your private balance.";
+    case "ACCOUNT_MISMATCH": return "This passkey doesn't match your account. Nothing was sent. If you replaced your passkey, use the new one, or sign in with the recovery wallet that created the account.";
     case "NO_PREVIOUS_DEPLOYMENT": return "There's no previous pool to move funds from. Nothing was moved.";
     case "MOVE_INCOMPLETE": return "Your funds left the previous pool, but adding them to the updated pool didn't complete. Nothing was lost: they are in your public balance, or in your private balance if Stellar confirms the deposit late. Check your balances before trying again.";
     default: return "Something went wrong. Nothing was sent.";
@@ -139,13 +146,13 @@ export function moveProgressLabel(e: MoveProgressEvent | null): string {
 }
 
 /** One line for each honest progress stage; proving shows elapsed time, never a percentage. */
-export function progressLabel(e: ProgressEvent | null): string {
+export function progressLabel(e: ProgressEvent | null, mode: "wallet" | "passkey" = "wallet"): string {
   if (!e) return "";
   switch (e.stage) {
     case "preparing": return "Preparing…";
     case "loading-circuits": return "Loading the privacy circuits…";
     case "proving": return `Building the privacy proof on this device… ${Math.round(e.elapsedMs / 1000)} s`;
-    case "awaiting-signature": return "Approve in your wallet";
+    case "awaiting-signature": return mode === "passkey" ? "Approve with your passkey" : "Approve in your wallet";
     case "submitting": return "Submitting to Stellar Testnet…";
     case "awaiting-confirmation": return "Waiting for Stellar to confirm…";
     case "confirmed": return "Confirmed on Stellar Testnet";

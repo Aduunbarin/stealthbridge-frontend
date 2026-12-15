@@ -20,9 +20,6 @@ export async function POST(request: Request) {
   const identity = await currentWalletIdentity();
   if (!identity) return reply(relayError("SESSION_REQUIRED"), 401);
   if (!validSameOrigin(request)) return reply(relayError("ORIGIN_REJECTED"), 403);
-  const secret = bridgeSecret();
-  const backend = backendUrl();
-  if (!secret || !backend) return reply(relayError("RELAY_NOT_CONFIGURED"), 503);
   let body = "";
   try {
     const parsed: unknown = JSON.parse(await boundedText(request, 131_072));
@@ -31,6 +28,9 @@ export async function POST(request: Request) {
   } catch {
     return reply(relayError("INVALID_REQUEST"), 400);
   }
+  const secret = bridgeSecret();
+  const backend = backendUrl();
+  if (!secret || !backend) return reply(relayError("RELAY_NOT_CONFIGURED"), 503);
   try {
     const res = await fetch(new URL(PATH, backend), {
       method: "POST",

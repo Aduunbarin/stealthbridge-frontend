@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, KeyRound, Loader2, ShieldCheck, Wallet } from "lucide-react";
 import { canonicalStellarAccountAddress } from "@/lib/stellar-address";
 import { validAccountDestination, type AccountDestination } from "@/lib/account-destination";
 import { rememberWallet } from "@/lib/wallet-memory";
@@ -13,8 +13,10 @@ export function WalletSignIn({ destination }: { destination: AccountDestination 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [step, setStep] = useState("");
+  const [path, setPath] = useState<"wallet" | "passkey">("wallet");
 
-  async function login() {
+  async function login(path: "wallet" | "passkey") {
+    setPath(path);
     setPending(true);
     setError("");
     setStep("Choose your wallet");
@@ -45,9 +47,11 @@ export function WalletSignIn({ destination }: { destination: AccountDestination 
       });
       if (!verified.ok) throw Error("The sign-in proof could not be verified. Please try again.");
       rememberWallet({ address, name: wallet, signsMessages: "signature" in proof });
-      if (!validAccountDestination(destination)) throw Error("Unsafe destination rejected.");
+      // The passkey path starts with the wallet sign-in (the wallet becomes the recovery key), then creates the account.
+      const next: AccountDestination = path === "passkey" ? "/app/passkey/new" : destination;
+      if (!validAccountDestination(next)) throw Error("Unsafe destination rejected.");
       setStep("Signed in");
-      router.replace(destination);
+      router.replace(next);
       router.refresh();
     } catch (e) {
       const w = e as Partial<WalletError> & { message?: string };
@@ -60,11 +64,18 @@ export function WalletSignIn({ destination }: { destination: AccountDestination 
 
   return (
     <section className="grid gap-3" aria-label="Sign in methods">
-      <button type="button" className="sb-btn sb-btn-primary sb-btn-lg sb-btn-block" disabled={pending} onClick={() => void login()}>
-        {pending ? <Loader2 size={17} className="sb-spin" aria-hidden /> : <Wallet size={17} aria-hidden />}
-        {pending ? "Signing you in…" : "Connect a Stellar wallet"}
+      <button type="button" className="sb-btn sb-btn-primary sb-btn-lg sb-btn-block" disabled={pending} onClick={() => void login("wallet")}>
+        {pending && path === "wallet" ? <Loader2 size={17} className="sb-spin" aria-hidden /> : <Wallet size={17} aria-hidden />}
+        {pending && path === "wallet" ? "Signing you in…" : "Connect a Stellar wallet"}
         {!pending ? <ArrowRight size={16} aria-hidden /> : null}
       </button>
+      <div className="mt-2 grid gap-2 border-t border-line pt-5">
+        <button type="button" className="sb-btn sb-btn-secondary sb-btn-lg sb-btn-block" disabled={pending} onClick={() => void login("passkey")}>
+          {pending && path === "passkey" ? <Loader2 size={17} className="sb-spin" aria-hidden /> : <KeyRound size={17} aria-hidden />}
+          {pending && path === "passkey" ? "Signing you in…" : "Create an account with a passkey"}
+        </button>
+        <p className="m-0 text-sm text-ink-2" data-testid="passkey-path-note">A passkey on this device becomes your payment key. You still connect a Stellar wallet first: it becomes your recovery key, approves the account once, and is how you sign in to StealthBridge.</p>
+      </div>
       {step ? <p role="status" className="text-[15px] text-ink-2">{step}…</p> : null}
       {error ? <div role="alert" className="sb-alert access-error" data-tone="danger">{error}</div> : null}
       <p className="flex items-start gap-2 text-sm text-ink-2"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-mint" aria-hidden /> Varial (formerly Freighter), xBull, LOBSTR, Albedo, Rabet and more. We never see your keys.</p>

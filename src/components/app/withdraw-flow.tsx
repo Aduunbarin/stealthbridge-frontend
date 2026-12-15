@@ -15,12 +15,15 @@ import { ConfirmedReceipt, OperationProgress, UnlockPrivate, useOperation, usePr
  * withdrawal is public: the destination and the amount show on the ledger.
  */
 export function WithdrawFlow({ address }: { address: string }) {
-  const { status, data } = usePrivatePayments();
+  const { status, data, mode } = usePrivatePayments();
+  const passkey = mode === "passkey";
   const op = useOperation();
   const [asset, setAsset] = useState<PrivateAsset>("EURC");
   const [amount, setAmount] = useState("");
   const [touched, setTouched] = useState(false);
-  const [hideSender, setHideSender] = useHideSender();
+  const [chosenHide, setHideSender] = useHideSender();
+  // A passkey account can't pay network fees: its withdrawals always go through the relay.
+  const hideSender = passkey || chosenHide;
   const withdraw = (hide: boolean) => void op.run((c, onProgress) => c.withdraw(address, asset, amount, { onProgress, hideSender: hide }));
   const held = data.balances?.private.find((b) => b.asset === asset)?.amount ?? null;
   const error = !amount ? "Enter an amount." : !validAmountInput(amount) ? "Use a positive amount with up to 7 decimals." : "";
@@ -37,21 +40,23 @@ export function WithdrawFlow({ address }: { address: string }) {
         </p>
       </div>
       <Receipt rows={[
-        { label: "To your address", value: <span className="sb-mono">{shortAddress(address)}</span>, visibility: "public" },
+        { label: passkey ? "To your Stellar wallet" : "To your address", value: <span className="sb-mono">{shortAddress(address)}</span>, visibility: "public" },
         { label: "Amount", value: amount ? `${amount} ${asset}` : "—", visibility: "public" },
         { label: "Submitted by", value: hideSender ? "A shared StealthBridge relay address" : <span className="sb-mono">{shortAddress(address)}</span>, visibility: "public" },
       ]} />
-      <HideSenderToggle checked={hideSender} onChange={(v) => { op.reset(); setHideSender(v); }} disabled={op.busy || !!op.receipt} />
+      {passkey ? (
+        <p className="m-0 text-[14px] text-ink-2" data-testid="passkey-relay-note">Withdrawals from a passkey account are always submitted by the StealthBridge relay, because the account can&apos;t pay network fees. The relay sees the transaction it submits, not who you paid or how much.</p>
+      ) : <HideSenderToggle checked={hideSender} onChange={(v) => { op.reset(); setHideSender(v); }} disabled={op.busy || !!op.receipt} />}
       <p className="m-0 text-[14px] text-ink-2">Moving funds out of the pool is public: anyone can see your address received this amount. Which private payment it came from stays hidden.{hideSender ? " With Hide my address on, the relay submits it, so your address appears only as the one receiving." : ""}</p>
       {op.receipt ? <ConfirmedReceipt receipt={op.receipt} /> : null}
       <OperationProgress event={op.progress} />
       {op.error ? <p className="sb-field-error m-0" role="alert">{op.error}</p> : null}
-      {isRelayFailure(op.errorCode) ? <RelayFallback busy={op.busy} onSendFromOwnAddress={() => { setHideSender(false); withdraw(false); }} /> : null}
+      {!passkey && isRelayFailure(op.errorCode) ? <RelayFallback busy={op.busy} onSendFromOwnAddress={() => { setHideSender(false); withdraw(false); }} /> : null}
       {op.receipt ? null : (
         <div className="flex justify-end">
           <button type="button" className="sb-btn sb-btn-primary" disabled={status.state !== "ready" || op.busy} aria-busy={op.busy}
             onClick={() => { setTouched(true); if (!error) withdraw(hideSender); }}>
-            <ArrowUpRight size={16} aria-hidden /> Approve in your wallet
+            <ArrowUpRight size={16} aria-hidden /> {passkey ? "Move to public balance" : "Approve in your wallet"}
           </button>
         </div>
       )}

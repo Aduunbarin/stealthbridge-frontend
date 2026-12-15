@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CircleSlash, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@/lib/private-payments";
 import { walletSigner } from "@/lib/stellar-wallets";
 import { reportClientError } from "@/lib/error-report";
+import { accountMode, findAccount, isDeployed, openAccount, subscribeAccountMode, type AccountMode } from "@/lib/passkey-account";
 
 type Status =
   | { state: "locked" }
@@ -17,6 +18,16 @@ type Status =
   /** Private payments can't run on this device right now (not a wallet problem): say so instead of offering Unlock again. */
   | { state: "unavailable"; message: string };
 
+/** Why a passkey account couldn't be opened here, in plain words (the rest: the SDK's codes). */
+function unlockErrorMessage(e: unknown): string {
+  switch ((e as { code?: string })?.code) {
+    case "PASSKEY_ACCOUNT_MISSING": return "This browser doesn't have your passkey account yet. In Settings, choose \"Use my passkey account on this device\", or switch back to your Stellar wallet.";
+    case "PASSKEY_ACCOUNT_UNFINISHED": return "Your passkey account isn't finished yet: it was never created on Stellar. Finish creating it in Settings, or switch back to your Stellar wallet.";
+    case "KEYS_MISSING": return (e as Error).message.startsWith("This device doesn't have this account") ? "This device doesn't have your account's private keys. They come from your passkey on a device that supports it, or from your backup file." : privateErrorMessage(e);
+    default: return privateErrorMessage(e);
+  }
+}
+
 /** SDK codes that mean "not on this device, not now" rather than "try unlocking again". */
 const UNAVAILABLE_CODES = new Set(["HISTORY_UNAVAILABLE", "HISTORY_MISMATCH", "MAINNET_BLOCKED"]);
 
@@ -24,6 +35,9 @@ type Data = { balances: Balances | null; receipts: Receipt[]; syncing: boolean; 
 
 type Ctx = {
   address: string;
+  /** "passkey": a passkey account approves adding funds (and `passkeyAccount` is its address); "wallet": the Stellar wallet does. */
+  mode: AccountMode;
+  passkeyAccount: string | null;
   status: Status;
   data: Data;
   unlock: () => Promise<void>;
@@ -56,6 +70,15 @@ export function usePrivatePayments(): Ctx {
 export function PrivatePaymentsProvider({ address, children }: { address: string; children: ReactNode }) {
   const [status, setStatus] = useState<Status>({ state: "locked" });
   const [data, setData] = useState<Data>({ balances: null, receipts: [], syncing: false, syncError: null });
+  const mode = useSyncExternalStore(subscribeAccountMode, () => accountMode(address), () => "wallet" as AccountMode);
+  const [passkeyAccount, setPasskeyAccount] = useState<string | null>(null);
+  // The account's address is public and known from this device's record, before anything is unlocked.
+  useEffect(() => {
+    let live = true;
+    if (mode === "passkey") findAccount(address).then((r) => { if (live) setPasskeyAccount(r?.address ?? null); }, () => { if (live) setPasskeyAccount(null); });
+    else setTimeout(() => { if (live) setPasskeyAccount(null); }, 0);
+    return () => { live = false; };
+  }, [address, mode]);
   const clientRef = useRef<AppPrivateClient | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const exclusive = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
@@ -90,9 +113,20 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
     setStatus({ state: "unlocking" });
     try {
       const c = await privateClient();
-      const { walletId, signer } = walletSigner(address);
-      const id = await walletId();
-      const caps = await exclusive(() => c.connectSigner(id, signer));
+      let caps: WalletCapabilities;
+      if (mode === "passkey") {
+        const record = await findAccount(address);
+        if (!record) throw Object.assign(new Error("no account"), { code: "PASSKEY_ACCOUNT_MISSING" });
+        if (!isDeployed(record.address)) throw Object.assign(new Error("not finished"), { code: "PASSKEY_ACCOUNT_UNFINISHED" });
+        const account = await openAccount(record);
+        caps = await exclusive(() => c.connectPasskey(account));
+        setPasskeyAccount(record.address);
+      } else {
+        const { walletId, signer } = walletSigner(address);
+        const id = await walletId();
+        caps = await exclusive(() => c.connectSigner(id, signer));
+        setPasskeyAccount(null);
+      }
       clientRef.current = c;
       setStatus({ state: "ready", caps });
       await read(c, true);
@@ -100,9 +134,9 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
       console.error("unlock failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
       const code = (e as { code?: string })?.code;
       reportClientError(e);
-      setStatus({ state: code && UNAVAILABLE_CODES.has(code) ? "unavailable" : "error", message: privateErrorMessage(e) });
+      setStatus({ state: code && UNAVAILABLE_CODES.has(code) ? "unavailable" : "error", message: unlockErrorMessage(e) });
     }
-  }, [address, read, exclusive]);
+  }, [address, mode, read, exclusive]);
 
   const refresh = useCallback(async () => { if (clientRef.current) await read(clientRef.current, true); }, [read]);
   const client = useCallback(() => {
@@ -110,25 +144,28 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
     return clientRef.current;
   }, []);
 
-  const value = useMemo(() => ({ address, status, data, unlock, refresh, client, exclusive }), [address, status, data, unlock, refresh, client, exclusive]);
+  const value = useMemo(() => ({ address, mode, passkeyAccount, status, data, unlock, refresh, client, exclusive }), [address, mode, passkeyAccount, status, data, unlock, refresh, client, exclusive]);
   return <PrivateContext.Provider value={value}>{children}</PrivateContext.Provider>;
 }
 
 /** Shown wherever the private balance is needed and not yet unlocked on this device. */
 export function UnlockPrivate({ compact = false }: { compact?: boolean }) {
-  const { status, unlock } = usePrivatePayments();
+  const { status, unlock, mode } = usePrivatePayments();
   if (status.state === "ready") return null;
   const busy = status.state === "unlocking";
+  const passkey = mode === "passkey";
   return (
     <div className={compact ? "grid gap-3" : "sb-panel grid gap-4 md:!p-8"} data-testid="unlock-private">
       <p className="m-0 flex items-start gap-2 text-[15px] text-ink-2">
         <KeyRound size={18} className="mt-0.5 shrink-0 text-mint" aria-hidden />
-        <span>Your wallet signs a message to open your private balance on this device. It can&apos;t move funds, and your private keys never leave this browser.</span>
+        <span>{passkey
+          ? "Your passkey account opens your private balance on this device. Opening it can't move funds, and your private keys never leave this browser."
+          : "Your wallet signs a message to open your private balance on this device. It can't move funds, and your private keys never leave this browser."}</span>
       </p>
       {status.state === "error" ? <p className="sb-field-error m-0" role="alert">{status.message}</p> : null}
       <div>
         <button type="button" className="sb-btn sb-btn-primary" onClick={() => void unlock()} disabled={busy} aria-busy={busy}>
-          {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Approve in your wallet…</> : <><KeyRound size={16} aria-hidden /> Unlock private balance</>}
+          {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {passkey ? "Opening…" : "Approve in your wallet…"}</> : <><KeyRound size={16} aria-hidden /> {passkey ? "Open private balance" : "Unlock private balance"}</>}
         </button>
       </div>
     </div>
@@ -152,11 +189,12 @@ export function PrivateUnavailable({ title, compact = false }: { title: string; 
 
 /** Honest progress for a running operation: stage text, proving shows elapsed seconds only. */
 export function OperationProgress({ event }: { event: ProgressEvent | null }) {
+  const { mode } = usePrivatePayments();
   if (!event) return null;
   return (
     <p className="m-0 flex items-center gap-2 text-[15px]" role="status" aria-live="polite" data-testid="operation-progress">
       {event.stage === "confirmed" ? null : <Loader2 size={16} className="animate-spin text-mint" aria-hidden />}
-      {progressLabel(event)}
+      {progressLabel(event, mode)}
     </p>
   );
 }

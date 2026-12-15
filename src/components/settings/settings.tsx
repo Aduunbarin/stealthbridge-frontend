@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, Download, EyeOff, KeyRound, LogOut, Network, RefreshCw, Trash2, Upload, UserRound, Wallet } from "lucide-react";
+import { Check, Copy, Download, EyeOff, Fingerprint, KeyRound, LogOut, Network, RefreshCw, Trash2, Upload, UserRound, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { ErrorState } from "@/components/ui/states";
@@ -13,6 +13,11 @@ import { UnlockPrivate, usePrivatePayments } from "@/components/app/private-prov
 import { HideSenderToggle, setHideSenderDefault, useHideSender } from "@/components/app/hide-sender";
 import { disconnectStellarWallet } from "@/lib/stellar-wallets";
 import { forgetWallet, recallWallet, type WalletMemory } from "@/lib/wallet-memory";
+import { AddressDisplay } from "@/components/ui/address-field";
+import { DAILY_LIMIT_TEXT, accountErrorMessage, findAccount, keyBackup, replacePasskey, saveFile, setAccountMode } from "@/lib/passkey-account";
+import { walletSigner } from "@/lib/stellar-wallets";
+import { reportClientError } from "@/lib/error-report";
+import type { PasskeyAccountRecord } from "@stealthbridge/sdk/passkey";
 
 function Section({ id, Icon, title, children }: { id: string; Icon: typeof Wallet; title: string; children: React.ReactNode }) {
   return (
@@ -34,6 +39,7 @@ async function signOut(router: ReturnType<typeof useRouter>) {
 
 function Account({ address }: { address: string }) {
   const router = useRouter();
+  const { mode } = usePrivatePayments();
   const [wallet, setWallet] = useState<WalletMemory | null | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +52,7 @@ function Account({ address }: { address: string }) {
   return (
     <Section id="account" Icon={Wallet} title="Account">
       <dl className="sb-details !mt-0">
-        <dt>Wallet</dt><dd>{wallet === undefined ? <span className="sb-skeleton inline-block h-5 w-24" /> : wallet ? wallet.name : <span className="text-ink-2">Not recorded on this device. Sign in again to check it.</span>}</dd>
+        <dt>{mode === "passkey" ? "Recovery wallet" : "Wallet"}</dt><dd>{wallet === undefined ? <span className="sb-skeleton inline-block h-5 w-24" /> : wallet ? wallet.name : <span className="text-ink-2">Not recorded on this device. Sign in again to check it.</span>}</dd>
         <dt>Address</dt>
         <dd className="flex flex-wrap items-center gap-2">
           <code className="sb-mono sb-break">{address}</code>
@@ -55,7 +61,7 @@ function Account({ address }: { address: string }) {
           </button>
         </dd>
         <dt>Private keys</dt>
-        <dd>{wallet === undefined ? null : wallet === null ? <span className="text-ink-2">Sign in again so we can check what your wallet supports.</span> :
+        <dd>{mode === "passkey" ? "Come from your passkey, or are kept on this device. See Passkey account." : wallet === undefined ? null : wallet === null ? <span className="text-ink-2">Sign in again so we can check what your wallet supports.</span> :
           wallet.signsMessages ? "Creates your private keys by signing a message. The same wallet account gives the same keys on any device." :
           "Uses a private key stored on this device, because this wallet can't sign messages. Keep a backup."}</dd>
       </dl>
@@ -64,6 +70,83 @@ function Account({ address }: { address: string }) {
         <button type="button" className="sb-btn sb-btn-ghost" disabled={busy} onClick={() => void leave()}><LogOut size={16} aria-hidden /> Sign out</button>
       </div>
       {error ? <p className="sb-field-error" role="alert">{error}</p> : null}
+    </Section>
+  );
+}
+
+/** Passkey account: which account pays, its limits, switching, and recovery with the guardian wallet. */
+function PasskeyAccount({ address }: { address: string }) {
+  const { mode } = usePrivatePayments();
+  const [record, setRecord] = useState<PasskeyAccountRecord | null | undefined>(undefined);
+  const [replacing, setReplacing] = useState(false);
+  const [passphrase, setPassphrase] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState<"" | "backup" | "replace">("");
+  const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+  useEffect(() => { let live = true; findAccount(address).then((r) => { if (live) setRecord(r); }, () => { if (live) setRecord(null); }); return () => { live = false; }; }, [address]);
+  // The private client holds one connection; switching reloads the page so nothing stays connected to the other account.
+  const switchTo = (m: "wallet" | "passkey") => { setAccountMode(address, m); window.location.reload(); };
+  async function backup(e: FormEvent) {
+    e.preventDefault();
+    if (!record) return;
+    setMessage(null);
+    if (passphrase.length < 12) { setMessage({ tone: "danger", text: "Use a passphrase of at least 12 characters." }); return; }
+    setBusy("backup");
+    try { saveFile(await keyBackup(record, passphrase), `stealthbridge-keys-${new Date().toISOString().slice(0, 10)}.json`); setSaved(true); }
+    catch (err) { setMessage({ tone: "danger", text: accountErrorMessage(err, "replace") }); }
+    finally { setBusy(""); }
+  }
+  async function replace() {
+    if (!record) return;
+    setBusy("replace"); setMessage(null);
+    try {
+      await replacePasskey(record, walletSigner(address).signer);
+      setReplacing(false); setSaved(false); setPassphrase("");
+      setMessage({ tone: "success", text: "Your passkey was replaced on Stellar. The new passkey now approves adding funds; the old one no longer works. On another device, a replaced passkey can't open this account from the passkey alone yet: use this device, and keep your backup file." });
+    } catch (err) {
+      console.error("replace passkey failed", (err as { code?: string })?.code, (err as Error)?.message);
+      reportClientError(err);
+      setMessage({ tone: "danger", text: accountErrorMessage(err, "replace") });
+    } finally { setBusy(""); }
+  }
+  return (
+    <Section id="passkey" Icon={Fingerprint} title="Passkey account">
+      {record === undefined ? <span className="sb-skeleton block h-12" role="status" aria-label="Checking this device" /> : record === null ? (
+        <div className="grid gap-3">
+          <p className="sb-body m-0">Pay with a passkey on this device instead of approving each deposit in a wallet. Your Stellar wallet stays your recovery key.</p>
+          <div><Link href="/app/passkey/new" className="sb-btn sb-btn-secondary"><Fingerprint size={16} aria-hidden /> Create or open a passkey account</Link></div>
+        </div>
+      ) : (
+        <>
+          <dl className="sb-details !mt-0">
+            <dt>Paying with</dt><dd>{mode === "passkey" ? "Your passkey account" : "Your Stellar wallet"}</dd>
+            <dt>Passkey can</dt><dd>Only add funds to your private balance, up to {DAILY_LIMIT_TEXT}.</dd>
+            <dt>Recovery wallet</dt><dd className="text-ink-2">The wallet you signed in with. It can only replace the passkey.</dd>
+            <dt>Private keys</dt><dd className="text-ink-2">{record.keySource === "passkey-prf" ? "Come from your passkey." : "Kept on this device only. Keep your backup file."}</dd>
+          </dl>
+          <details className="text-[15px]"><summary className="cursor-pointer text-ink-2">Details</summary><div className="mt-3"><AddressDisplay address={record.address} label="Your passkey account address" /></div></details>
+          <div className="flex flex-wrap gap-3">
+            {mode === "passkey"
+              ? <button type="button" className="sb-btn sb-btn-secondary" onClick={() => switchTo("wallet")}><Wallet size={16} aria-hidden /> Pay with my Stellar wallet instead</button>
+              : <button type="button" className="sb-btn sb-btn-secondary" onClick={() => switchTo("passkey")}><Fingerprint size={16} aria-hidden /> Pay with my passkey account</button>}
+            <button type="button" className="sb-btn sb-btn-ghost" disabled={busy !== ""} onClick={() => { setMessage(null); setReplacing((v) => !v); }}>Replace the passkey with my recovery wallet</button>
+          </div>
+          {replacing ? (
+            <form className="grid gap-4 rounded-xl border border-line p-4" onSubmit={(e) => void backup(e)} noValidate data-testid="replace-passkey">
+              <p className="m-0 text-[15px] text-ink-2">Use this if the passkey is lost or compromised. You create a new passkey here and your recovery wallet approves the change once. The old passkey stops working. Its private keys go with it, so save a backup first.</p>
+              <div className="sb-field"><label htmlFor="replace-pass" className="sb-label">Passphrase for the backup file</label>
+                <input id="replace-pass" type="password" className="sb-input" autoComplete="new-password" value={passphrase} onChange={(e) => { setPassphrase(e.target.value); setSaved(false); }} />
+                <p className="sb-field-hint">At least 12 characters. Without it the file can&apos;t be opened.</p></div>
+              <div className="flex flex-wrap gap-3">
+                <button type="submit" className="sb-btn sb-btn-secondary" disabled={busy !== ""}><Download size={16} aria-hidden /> {saved ? "Download again" : "Encrypt and download"}</button>
+                <button type="button" className="sb-btn sb-btn-primary" disabled={!saved || busy !== ""} aria-busy={busy === "replace"} onClick={() => void replace()}>{busy === "replace" ? "Approve in your wallet…" : "Create a new passkey and replace"}</button>
+                <button type="button" className="sb-btn sb-btn-ghost" disabled={busy === "replace"} onClick={() => setReplacing(false)}>Cancel</button>
+              </div>
+            </form>
+          ) : null}
+        </>
+      )}
+      {message ? <p className="sb-alert m-0" data-tone={message.tone} role={message.tone === "danger" ? "alert" : "status"}>{message.text}</p> : null}
     </Section>
   );
 }
@@ -331,11 +414,12 @@ export function Settings({ address }: { address: string }) {
     <div className="sb-page sb-narrow !max-w-[860px]">
       <PageHeader title="Settings" description="Your wallet, private keys, privacy choices, network and sessions." />
       <nav aria-label="Settings sections" className="flex flex-wrap gap-x-5 gap-y-1 text-[15px]">
-        {[["account", "Account"], ["keys", "Private keys"], ["privacy", "Privacy"], ["network", "Network"], ["profile", "Profile"], ["sessions", "Sessions"]].map(([id, label]) => (
+        {[["account", "Account"], ["passkey", "Passkey"], ["keys", "Private keys"], ["privacy", "Privacy"], ["network", "Network"], ["profile", "Profile"], ["sessions", "Sessions"]].map(([id, label]) => (
           <a key={id} href={`#${id}`} className="flex min-h-11 items-center text-ink-2 hover:text-ink">{label}</a>
         ))}
       </nav>
       <Account address={address} />
+      <PasskeyAccount address={address} />
       <Keys />
       <Privacy />
       <NetworkStatus />

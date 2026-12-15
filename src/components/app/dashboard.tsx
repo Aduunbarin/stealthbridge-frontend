@@ -11,6 +11,8 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
 import { PageHeader } from "@/components/app/page-header";
 import { HistoryNotice } from "@/components/app/history-notice";
 import { PreviousPoolFunds } from "@/components/app/move-flow";
+import { AddressDisplay } from "@/components/ui/address-field";
+import { DAILY_LIMIT_TEXT } from "@/lib/passkey-account";
 
 type Load = { status: "loading" } | { status: "error"; timedOut: boolean } | { status: "ready"; account: PublicAccount };
 
@@ -21,16 +23,20 @@ type Load = { status: "loading" } | { status: "error"; timedOut: boolean } | { s
  * shielded pool, after the user unlocks it. Nothing is invented.
  */
 export function Dashboard({ address }: { address: string }) {
+  const { mode } = usePrivatePayments();
+  const passkey = mode === "passkey";
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [revision, setRevision] = useState(0);
   const retry = useCallback(() => { setLoad({ status: "loading" }); setRevision((n) => n + 1); }, []);
   useEffect(() => {
+    // A passkey account's public balance is the account's own (read through the SDK once unlocked), not the wallet's.
+    if (passkey) return;
     const ctl = new AbortController();
     readPublicAccount(address, ctl.signal)
       .then((account) => { if (!ctl.signal.aborted) setLoad({ status: "ready", account }); })
       .catch((e: unknown) => { if (!ctl.signal.aborted) setLoad({ status: "error", timedOut: e instanceof DOMException && e.name === "TimeoutError" }); });
     return () => ctl.abort();
-  }, [address, revision]);
+  }, [address, revision, passkey]);
 
   return (
     <div className="sb-page">
@@ -51,7 +57,7 @@ export function Dashboard({ address }: { address: string }) {
             <h2 id="public-title" className="sb-section-title flex items-center gap-2"><Wallet size={18} className="text-public" aria-hidden /> Public balance</h2>
             <Badge tone="public">Visible on Stellar</Badge>
           </div>
-          {load.status === "loading" ? (
+          {passkey ? <PasskeyPublicBalance /> : load.status === "loading" ? (
             <ul className="m-0 grid list-none gap-2 p-0" role="status" aria-label="Loading your public balance" data-testid="balance-skeleton">
               {[0, 1].map((i) => (
                 <li key={i} className="flex items-baseline justify-between gap-4 border-b border-line py-3 last:border-0" aria-hidden>
@@ -96,6 +102,36 @@ export function Dashboard({ address }: { address: string }) {
         </div>
         <RecentActivity />
       </section>
+    </div>
+  );
+}
+
+/** The passkey account's own public balance, and how to fund it. The address stays behind Details. */
+function PasskeyPublicBalance() {
+  const { status, data, passkeyAccount } = usePrivatePayments();
+  const rows = status.state === "ready" ? data.balances?.public ?? [] : null;
+  return (
+    <div className="grid gap-4" data-testid="passkey-public">
+      <p className="m-0 text-[14px] text-ink-2">Your passkey account holds its own public balance. Your passkey can add up to {DAILY_LIMIT_TEXT} of it to your private balance, and nothing else.</p>
+      {rows === null ? (
+        <p className="m-0 text-ink-2" role="status">Open your private balance to read this account&apos;s balance.</p>
+      ) : (
+        <ul className="m-0 grid list-none gap-2 p-0" data-testid="passkey-public-balances">
+          {PRIVATE_ASSETS.map((asset) => (
+            <li key={asset} className="flex items-baseline justify-between gap-4 border-b border-line py-3 last:border-0">
+              <span className="text-ink-2">{asset}</span>
+              <span className="sb-amount sb-amount-lg">{formatAmount(rows.find((b) => b.asset === asset)?.amount ?? "0")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <details className="text-[15px]">
+        <summary className="cursor-pointer text-ink-2">Details: fund this account</summary>
+        <div className="mt-3 grid gap-3">
+          <p className="m-0 text-ink-2">To add funds privately, first send test EURC or USDC from your Stellar wallet to this account. That transfer is an ordinary public Stellar payment.</p>
+          {passkeyAccount ? <AddressDisplay address={passkeyAccount} label="Your passkey account address" /> : <p className="m-0 text-ink-2">Open your private balance to show the account address.</p>}
+        </div>
+      </details>
     </div>
   );
 }

@@ -18,8 +18,16 @@ export function Receive({ address }: { address: string }) {
     try { await navigator.clipboard.writeText(text); setCopied(kind); setTimeout(() => setCopied(null), 2000); }
     catch { setCopied(null); }
   }
+  const { mode } = usePrivatePayments();
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {mode === "passkey" ? (
+        <section className="sb-panel grid content-start gap-4 md:!p-8" aria-labelledby="receive-address" data-testid="passkey-receive">
+          <h2 id="receive-address" className="sb-section-title">Receiving with a passkey account</h2>
+          <p className="m-0 text-[15px] text-ink-2">Share your private address (next to this). People pay it directly, and the ledger doesn&apos;t show that a payment went to you, or how much.</p>
+          <p className="m-0 text-[15px] text-ink-2">A passkey account can&apos;t be listed so that people can pay just a Stellar address. That listing is a public step only a wallet can make, so you always share the private address. Your Stellar wallet&apos;s own address is your recovery wallet; payments sent to it are ordinary public Stellar payments.</p>
+        </section>
+      ) : (
       <section className="sb-panel grid gap-5 md:!p-8" aria-labelledby="receive-address">
         <div className="sb-card-row">
           <h2 id="receive-address" className="sb-section-title">Your Stellar address</h2>
@@ -33,13 +41,14 @@ export function Receive({ address }: { address: string }) {
         </div>
         <p className="m-0 text-[14px] text-ink-2">Payments sent to this address outside the pool are ordinary Stellar payments, visible to anyone.</p>
       </section>
+      )}
       <PrivateReceiving copied={copied === "private"} onCopy={(text) => void copy("private", text)} />
     </div>
   );
 }
 
 function PrivateReceiving({ copied, onCopy }: { copied: boolean; onCopy: (text: string) => void }) {
-  const { status } = usePrivatePayments();
+  const { status, mode } = usePrivatePayments();
   const op = useOperation();
   const [shielded, setShielded] = useState<ShieldedAddress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,13 +63,13 @@ function PrivateReceiving({ copied, onCopy }: { copied: boolean; onCopy: (text: 
     <section className="sb-panel grid content-start gap-5 md:!p-8" aria-labelledby="receive-private">
       <div className="sb-card-row">
         <h2 id="receive-private" className="sb-section-title">Receiving privately</h2>
-        {shielded ? <Badge tone={shielded.registered ? "private" : "neutral"}>{shielded.registered ? "On" : "Off"}</Badge> : null}
+        {shielded && mode !== "passkey" ? <Badge tone={shielded.registered ? "private" : "neutral"}>{shielded.registered ? "On" : "Off"}</Badge> : null}
       </div>
       {status.state !== "ready" ? <UnlockPrivate compact /> : error ? <p className="sb-field-error m-0" role="alert">{error}</p> : !shielded ? (
         <p className="m-0 text-ink-2" role="status">Reading your private address…</p>
       ) : (
         <>
-          {shielded.registered ? (
+          {mode === "passkey" ? null : shielded.registered ? (
             <p className="m-0 text-[15px] text-ink-2">Anyone can pay your Stellar address privately. The ledger doesn&apos;t show that a payment went to you, or how much.</p>
           ) : (
             <div className="grid gap-3">
@@ -74,7 +83,7 @@ function PrivateReceiving({ copied, onCopy }: { copied: boolean; onCopy: (text: 
             </div>
           )}
           <div className="grid gap-2">
-            <span className="text-[14px] text-ink-2">Or share your private address. Payers can use it without that public step.</span>
+            <span className="text-[14px] text-ink-2">{mode === "passkey" ? "Your private address. Share it so payers can pay you directly." : "Or share your private address. Payers can use it without that public step."}</span>
             <code className="sb-mono block max-h-20 overflow-hidden break-all text-[12px] text-ink-3" data-testid="shielded-address">{shielded.value.slice(0, 96)}…</code>
             <div><button type="button" className="sb-btn sb-btn-secondary sb-btn-sm" onClick={() => onCopy(shielded.value)} aria-live="polite">
               {copied ? <><Check size={15} aria-hidden /> Copied</> : <><Copy size={15} aria-hidden /> Copy private address</>}

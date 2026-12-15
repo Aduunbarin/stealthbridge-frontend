@@ -29,9 +29,12 @@ export function SendFlow({ address, initialTo = "" }: { address: string; initial
   const [amount, setAmount] = useState("");
   const [asset, setAsset] = useState<PrivateAsset>("EURC");
   const [touched, setTouched] = useState(false);
-  const { status } = usePrivatePayments();
+  const { status, mode } = usePrivatePayments();
+  const passkey = mode === "passkey";
   const op = useOperation();
-  const [hideSender, setHideSender] = useHideSender();
+  const [chosenHide, setHideSender] = useHideSender();
+  // A passkey account can't pay network fees: its payments always go through the relay.
+  const hideSender = passkey || chosenHide;
   const recipient = useMemo(() => canonicalStellarAccountAddress(to) ?? (SHIELDED.test(to) ? to : null), [to]);
   const recipientError = !to ? "Enter the recipient's Stellar address or private address." : !recipient ? "Enter a Stellar account (G…) or a private address (sbz1:…)." : recipient === address ? "That's your own address." : "";
   const amountError = !amount ? "Enter an amount." : !validAmountInput(amount) ? "Use a positive amount with up to 7 decimals." : "";
@@ -83,7 +86,7 @@ export function SendFlow({ address, initialTo = "" }: { address: string; initial
                 ? { label: "Shown on Stellar as the sender", value: "A shared StealthBridge relay address, not yours", visibility: "public" }
                 : { label: "From your address", value: <span className="sb-mono">{shortAddress(address)}</span>, visibility: "public" },
             ]} />
-            <HideSenderToggle checked={hideSender} onChange={(v) => { op.reset(); setHideSender(v); }} disabled={op.busy || !!op.receipt} />
+            {passkey ? null : <HideSenderToggle checked={hideSender} onChange={(v) => { op.reset(); setHideSender(v); }} disabled={op.busy || !!op.receipt} />}
             <p className="text-[14px] text-ink-2" data-testid="send-visibility">
               {hideSender
                 ? "A shared StealthBridge relay address will appear on Stellar, not yours. Anyone can see that a private payment was made, and when. Not by whom, to whom, or how much. The relay sees this payment's transaction, not who you paid or how much."
@@ -93,7 +96,7 @@ export function SendFlow({ address, initialTo = "" }: { address: string; initial
             {op.receipt ? <ConfirmedReceipt receipt={op.receipt} /> : null}
             <OperationProgress event={op.progress} />
             {op.error ? <p className="sb-field-error m-0" role="alert">{op.error}</p> : null}
-            {isRelayFailure(op.errorCode) ? <RelayFallback busy={op.busy} onSendFromOwnAddress={() => { setHideSender(false); send(false); }} /> : null}
+            {!passkey && isRelayFailure(op.errorCode) ? <RelayFallback busy={op.busy} onSendFromOwnAddress={() => { setHideSender(false); send(false); }} /> : null}
           </div>
         )}
         </div>
