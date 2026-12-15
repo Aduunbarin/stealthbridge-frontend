@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { validAmountInput } from "@/lib/amount-input";
+import { matchesRecentDeposit } from "@/lib/edge-linkability";
 import { AmountInput } from "@/components/ui/amount-input";
 import { AssetSelect } from "@/components/ui/asset-select";
 import { Receipt } from "@/components/ui/receipt";
@@ -27,6 +28,7 @@ export function WithdrawFlow({ address }: { address: string }) {
   const withdraw = (hide: boolean) => void op.run((c, onProgress) => c.withdraw(address, asset, amount, { onProgress, hideSender: hide }));
   const held = data.balances?.private.find((b) => b.asset === asset)?.amount ?? null;
   const error = !amount ? "Enter an amount." : !validAmountInput(amount) ? "Use a positive amount with up to 7 decimals." : "";
+  const linkabilityWarning = status.state === "ready" && !error && matchesRecentDeposit(data.receipts, asset, amount);
   return (
     <section className="sb-panel grid gap-6 md:!p-8" aria-labelledby="withdraw-title">
       <h2 id="withdraw-title" className="sb-h3">Move to your public balance</h2>
@@ -38,6 +40,9 @@ export function WithdrawFlow({ address }: { address: string }) {
         <p id="withdraw-hint" className={touched && error ? "sb-field-error" : "sb-field-hint"}>
           {touched && error ? error : held !== null ? `Private ${asset} on this device: ${held}. The pool fee comes out of your private balance.` : "From your private balance to your own Stellar account."}
         </p>
+      </div>
+      <div aria-live="polite">
+        {linkabilityWarning ? <p className="m-0 text-[14px] text-ink-2" role="status" data-testid="withdraw-edge-warning"><strong>Privacy guidance:</strong> This is similar to a recent deposit on this device. People watching the public ledger may connect the two. Consider waiting, choosing a different rounded amount, or keeping funds private. None of these guarantees that the two steps cannot be linked.</p> : null}
       </div>
       <Receipt rows={[
         { label: passkey ? "To your Stellar wallet" : "To your address", value: <span className="sb-mono">{shortAddress(address)}</span>, visibility: "public" },

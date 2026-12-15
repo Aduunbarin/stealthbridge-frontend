@@ -1,6 +1,6 @@
 /** Local-only heuristic for linkability between two public pool edges. */
 export const RECENT_DEPOSIT_WINDOW_MS = 24 * 60 * 60 * 1000;
-const MAX_DIFFERENCE_PERCENT = 5n;
+const MAX_DIFFERENCE_PERCENT = BigInt(5);
 
 type LocalReceipt = {
   kind: string;
@@ -13,8 +13,8 @@ type LocalReceipt = {
 function units(raw: string): bigint | null {
   if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,7})?$/.test(raw)) return null;
   const [whole, fraction = ""] = raw.split(".");
-  const value = BigInt(whole) * 10_000_000n + BigInt(fraction.padEnd(7, "0"));
-  return value > 0n ? value : null;
+  const value = BigInt(whole) * BigInt(10_000_000) + BigInt(fraction.padEnd(7, "0"));
+  return value > BigInt(0) ? value : null;
 }
 
 /**
@@ -37,6 +37,6 @@ export function matchesRecentDeposit(
     const deposit = units(receipt.amount);
     if (deposit === null) return false;
     const delta = withdrawal > deposit ? withdrawal - deposit : deposit - withdrawal;
-    return delta * 100n <= deposit * MAX_DIFFERENCE_PERCENT;
+    return delta * BigInt(100) <= deposit * MAX_DIFFERENCE_PERCENT;
   });
 }
