@@ -3,7 +3,8 @@
  * Read-only: loads public pages, waits for /status to read its live checks, and,
  * from the live page's origin, makes the cross-origin calls the private client
  * makes (history service getEvents, circuit and client assets). No sign-in,
- * no keys, no writes. Screenshots go to LIVE_CHECK_DIR.
+ * no keys, no writes. Fails if the Content-Security-Policy is missing or not
+ * strict, or the browser reports a violation. Screenshots go to LIVE_CHECK_DIR.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
@@ -26,6 +27,10 @@ const fail = [];
 const home = await page.goto(ORIGIN + "/", { waitUntil: "networkidle", timeout: 60000 });
 results.home = home?.status();
 if (home?.status() !== 200) fail.push(`/ returned ${home?.status()}`);
+// The Content-Security-Policy (src/lib/csp.ts) is enforced: present, no inline or eval'd scripts.
+results.csp = home?.headers()["content-security-policy"] ?? null;
+const scriptSrc = /(?:^|;)\s*script-src ([^;]*)/.exec(results.csp ?? "")?.[1] ?? "";
+if (!results.csp || !/'nonce-/.test(scriptSrc) || /'unsafe-(inline|eval)'/.test(scriptSrc)) fail.push(`Content-Security-Policy missing or not strict: ${results.csp}`);
 await page.screenshot({ path: `${OUT}/home.png`, fullPage: true });
 
 const status = await page.goto(ORIGIN + "/status", { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -60,6 +65,7 @@ if (!(results.client.historyEvents > 0)) fail.push(`history getEvents from the l
 if (results.client.clientJs !== 200 || results.client.circuits !== 200) fail.push("client or circuit assets not served");
 
 results.errors = errors;
+for (const e of errors) if (/Content.Security.Policy/i.test(e)) fail.push(`CSP violation: ${e}`);
 results.failures = fail;
 await writeFile(`${OUT}/result.json`, JSON.stringify(results, null, 2));
 console.log(JSON.stringify(results, null, 2));

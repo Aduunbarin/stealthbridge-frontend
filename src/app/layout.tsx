@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Inter, Inter_Tight, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SITE_ORIGIN } from "./site-metadata";
@@ -31,11 +32,14 @@ export const viewport: Viewport = { themeColor: "#031419", colorScheme: "dark" }
 // page renders in its final state.
 const MOTION_FLAG = `try{if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("js-motion")}catch(e){}`;
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+// The per-request nonce from src/proxy.ts (Content-Security-Policy). Reading
+// it renders every page per request, which a nonce needs.
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: MOTION_FLAG }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: MOTION_FLAG }} />
       </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to main content</a>
