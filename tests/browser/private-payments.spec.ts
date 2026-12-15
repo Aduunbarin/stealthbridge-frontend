@@ -139,6 +139,32 @@ test("adding funds shows honest progress and a receipt only after confirmation",
  await expect(page.getByTestId("receipt-list")).toContainText("Added to private balance");
 });
 
+test("moving to public an amount close to a recent deposit shows privacy guidance, never a block",async({page})=>{
+ await withFakeClient(page);
+ await signIn(page);
+ await page.goto("/app/shield");
+ await page.getByRole("textbox",{name:/How much test EURC/}).fill("2");
+ await page.getByRole("button",{name:"Continue"}).click();
+ await page.getByRole("button",{name:"Unlock private balance"}).click();
+ await page.getByRole("button",{name:"Approve in your wallet"}).click();
+ await expect(page.getByTestId("confirmed-receipt")).toBeVisible();
+ // In-app navigation keeps the unlocked client and its receipts.
+ await page.getByRole("navigation",{name:"Product areas"}).getByRole("link",{name:"Balance"}).click();
+ await page.getByRole("link",{name:/Move to public/}).first().click();
+ const amount=page.getByRole("textbox",{name:/How much EURC/});
+ const warning=page.getByTestId("withdraw-edge-warning");
+ await amount.fill("1.95");
+ await expect(warning).toBeVisible();
+ await expect(warning).toContainText("similar to a recent deposit");
+ await expect(warning).toContainText("None of these guarantees");
+ await amount.fill("1");
+ await expect(warning).toHaveCount(0);
+ await amount.fill("2");
+ await expect(warning).toBeVisible();
+ // Guidance only: the action stays available.
+ await expect(page.getByRole("button",{name:/Approve in your wallet|Move to public balance/})).toBeEnabled();
+});
+
 test("a send the pool can't route shows the reason and sends nothing",async({page})=>{
  await withFakeClient(page,{sendFails:true});
  await signIn(page);
