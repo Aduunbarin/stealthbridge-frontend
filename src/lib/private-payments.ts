@@ -71,6 +71,43 @@ export function appDeployment(sdk: Pick<Sdk, "withStealthBridgePools" | "TESTNET
   return { ...withOurs, pools: withOurs.pools.filter((p) => wanted.has(p.poolContractId)) };
 }
 
+/**
+ * The upstream files the client and its storage worker load when private
+ * payments start. Upstream gives the storage worker a fixed 15 s to start
+ * (download included), and on a slow connection its 1.2 MB WASM alone took
+ * 16 s (owner report 2026-12-15: "Something went wrong" on Unlock). Fetching
+ * them into the HTTP cache first, with visible progress, lets the worker start
+ * from the cache. Same URLs, same origin, so the worker's requests hit the
+ * cache (the files are served with Cache-Control: public, max-age=86400).
+ */
+export const ENGINE_FILES = [
+  "js/index.js",
+  "dist/stellar_private_payments_web.js",
+  "dist/stellar_private_payments_web_bg.wasm",
+  "dist/workers/storage-worker.js",
+  "dist/workers/storage-worker-module.js",
+  "dist/workers/storage-worker-module_bg.wasm",
+] as const;
+
+let warmPromise: Promise<void> | null = null;
+
+/** Download the engine files into the browser cache, reporting files done. Retries on the next call if one fails. */
+export function warmPrivateEngine(onProgress?: (done: number, total: number) => void): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  warmPromise ??= (async () => {
+    let done = 0;
+    onProgress?.(0, ENGINE_FILES.length);
+    await Promise.all(ENGINE_FILES.map(async (f) => {
+      const res = await fetch(`${SPP_BASE}${f}`, { cache: "force-cache" });
+      if (!res.ok) throw Object.assign(new Error(`engine file ${f}: HTTP ${res.status}`), { code: "NETWORK" });
+      await res.arrayBuffer();
+      onProgress?.(++done, ENGINE_FILES.length);
+    }));
+  })();
+  warmPromise.catch(() => { warmPromise = null; });
+  return warmPromise;
+}
+
 let clientPromise: Promise<AppPrivateClient> | null = null;
 
 /** The client for this browser tab, created on first use. Browser only. */
@@ -135,7 +172,10 @@ export function privateErrorMessage(e: unknown): string {
     case "ACCOUNT_MISMATCH": return "This passkey doesn't match your account. Nothing was sent. If you replaced your passkey, use the new one, or sign in with the recovery wallet that created the account.";
     case "NO_PREVIOUS_DEPLOYMENT": return "There's no previous pool to move funds from. Nothing was moved.";
     case "MOVE_INCOMPLETE": return "Your funds left the previous pool, but adding them to the updated pool didn't complete. Nothing was lost: they are in your public balance, or in your private balance if Stellar confirms the deposit late. Check your balances before trying again.";
-    default: return "Something went wrong. Nothing was sent.";
+    default:
+      // Upstream's fixed worker timeouts carry no code (e.g. storage open: "operation timed out after 15000 ms").
+      if (message && /timed out/i.test(message)) return "Your connection was too slow for the private payment engine to start in time. Nothing was sent. Try again: the files already downloaded are kept, so the next try is faster.";
+      return "Something went wrong. Nothing was sent.";
   }
 }
 
