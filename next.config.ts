@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
+import { sppAssetPolicy } from "./src/lib/csp";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string; dependencies: Record<string, string> };
 
@@ -25,7 +26,8 @@ const nextConfig: NextConfig = {
       { source: "/app/:path*", headers: PROVER_ISOLATION },
       { source: "/app", headers: PROVER_ISOLATION },
       // The upstream client's WebAssembly and workers never change for a pinned version.
-      { source: "/spp/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
+      // Pages get their Content-Security-Policy (with a nonce) from src/proxy.ts; these files get a tighter one of their own.
+      { source: "/spp/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }, { key: "Content-Security-Policy", value: sppAssetPolicy(process.env.NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL?.trim() || undefined) }] },
     ];
   },
 };
