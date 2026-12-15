@@ -44,10 +44,10 @@ test("everything operational: five named checks with a state and a check time, n
 });
 
 test("degraded: slow history and a low relay channel",async({page})=>{
- await mock(page,{history:{ready:true,archivedTip:1,rpcOldest:1,lagLedgers:1800},relay:{...healthy.relay,channelsBelowThreshold:1}});
+ await mock(page,{history:{ready:true,archivedTip:1,rpcOldest:1,lagLedgers:20000},relay:{...healthy.relay,channelsBelowThreshold:1}});
  await page.goto("/status");
  await expect(state(page,"history")).toHaveAttribute("data-state","degraded");
- await expect(state(page,"history")).toContainText("about 3 hours behind");
+ await expect(state(page,"history")).toContainText("about 28 hours behind");
  await expect(state(page,"relay")).toHaveAttribute("data-state","degraded");
  await expect(state(page,"api")).toHaveAttribute("data-state","operational");
  await expect(page.getByTestId("overall")).toHaveText("Some parts are slower than usual");

@@ -8,7 +8,12 @@ export const API_BASE = "https://stealthbridge-backend.vercel.app";
 const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
 export const CHECK_TIMEOUT_MS = 8000;
 /** The history service is degraded when it trails the chain by more than this. */
-export const HISTORY_DEGRADED_MINUTES = 120;
+/**
+ * The app reads only history older than about 5 days from the history service and the
+ * rest from Stellar RPC, and the service answers "not ready" (down) before a lag could
+ * leave a gap (~2 days). So hours of lag affect no one: degraded only past a day.
+ */
+export const HISTORY_DEGRADED_MINUTES = 24 * 60;
 const SECONDS_PER_LEDGER = 5;
 
 export type CheckState = "operational" | "degraded" | "down" | "unknown";
@@ -45,7 +50,7 @@ export function lagMinutes(lagLedgers: number): number {
 }
 function behind(minutes: number): string {
   if (minutes < 1) return "less than a minute behind";
-  if (minutes < HISTORY_DEGRADED_MINUTES) return `about ${minutes} minute${minutes === 1 ? "" : "s"} behind`;
+  if (minutes < 120) return `about ${minutes} minute${minutes === 1 ? "" : "s"} behind`;
   const hours = Math.round(minutes / 60);
   return `about ${hours} hours behind`;
 }
@@ -56,7 +61,7 @@ export function readHistory(body: unknown): Read {
   if (!body.ready) return { state: "down", detail: "The history service isn't serving history. New devices can't catch up until it is back." };
   if (!num(body.lagLedgers)) return { state: "operational", detail: "The history service is ready." };
   const minutes = lagMinutes(body.lagLedgers);
-  const text = `The history service is ready and ${behind(minutes)} the chain.`;
+  const text = `The history service is ready and ${behind(minutes)} the chain.${minutes >= 60 && minutes <= HISTORY_DEGRADED_MINUTES ? " Recent payments are read straight from Stellar, so this doesn't affect you." : ""}`;
   return minutes > HISTORY_DEGRADED_MINUTES ? { state: "degraded", detail: text } : { state: "operational", detail: text };
 }
 

@@ -18,15 +18,19 @@ test("private payments are operational only when the server says testnet",()=>{
  assert.equal(readPrivatePayments(null).state,"unknown");
 });
 
-test("history: lag is ledgers x 5 s, degraded above 2 hours, down when not ready",()=>{
+test("history: lag is ledgers x 5 s, degraded only past a day (hours of lag affect no one), down when not ready",()=>{
  assert.equal(lagMinutes(156),13);
  const ok=readHistory({ready:true,archivedTip:1,rpcOldest:1,lagLedgers:156});
  assert.equal(ok.state,"operational");
  assert.match(ok.detail,/about 13 minutes behind/);
- assert.equal(readHistory({ready:true,lagLedgers:1440}).state,"operational");   // exactly 2 h
- const slow=readHistory({ready:true,lagLedgers:1500});                           // 125 min
+ // Regression: 2 h of lag (an hourly archiver plus scheduling delay) showed as degraded on the live site.
+ const hours=readHistory({ready:true,lagLedgers:1500});                          // 125 min
+ assert.equal(hours.state,"operational");
+ assert.match(hours.detail,/about 2 hours behind.*doesn't affect you/);
+ assert.equal(readHistory({ready:true,lagLedgers:17280}).state,"operational");   // exactly 24 h
+ const slow=readHistory({ready:true,lagLedgers:20000});                          // ~28 h
  assert.equal(slow.state,"degraded");
- assert.match(slow.detail,/about 2 hours behind/);
+ assert.match(slow.detail,/about 28 hours behind/);
  assert.equal(readHistory({ready:false,lagLedgers:0}).state,"down");
  assert.equal(readHistory({ready:true,lagLedgers:null}).state,"operational");
  assert.doesNotMatch(readHistory({ready:true,lagLedgers:null}).detail,/behind/);
