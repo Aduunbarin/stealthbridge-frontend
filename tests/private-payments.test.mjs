@@ -64,3 +64,4 @@ test("Settings describes the live history service, not an indexer that is coming
   assert.doesNotMatch(src, /indexer, which is coming/);
   assert.match(src, /BOOTNODE_URL\s*\?\s*"[^"]*StealthBridge history service[^"]*never your keys/);
 });
+

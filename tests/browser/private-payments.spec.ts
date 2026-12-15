@@ -7,8 +7,8 @@ import {signIn} from "./instruction-auth-helper";
  * client is exercised on Testnet by the SDK's browser harness and the
  * contracts' spp_e2e.sh; here we check what the app shows and when.
  */
-async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string;shieldFails?:string;previous?:string;moveFails?:boolean}={}){
- await page.addInitScript(({sendFails,relayFails,connectFails,syncFails,shieldFails,previous,moveFails})=>{
+async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boolean;connectFails?:string;syncFails?:string;shieldFails?:string;previous?:string;moveFails?:boolean;connectTimesOut?:boolean}={}){
+ await page.addInitScript(({sendFails,relayFails,connectFails,syncFails,shieldFails,previous,moveFails,connectTimesOut})=>{
   const receipts:unknown[]=[];
   const priv={EURC:"0"};
   const prev={EURC:previous||"0"};
@@ -21,7 +21,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
   w.__calls=[];
   w.__stealthbridgePrivateClient={
    network:"testnet",
-   async connectSigner(walletId:string,signer:{address:string}){w.__calls.push(`connect:${walletId}`);if(connectFails)throw Object.assign(new Error(connectFails),{code:connectFails});return {walletId,walletName:"Test wallet",address:signer.address,signMessage:true,signAuthEntry:true,keySource:"wallet-message",hardware:false};},
+   async connectSigner(walletId:string,signer:{address:string}){w.__calls.push(`connect:${walletId}`);if(connectFails)throw Object.assign(new Error(connectFails),{code:connectFails});if(connectTimesOut)throw new Error("operation timed out after 15000 ms");return {walletId,walletName:"Test wallet",address:signer.address,signMessage:true,signAuthEntry:true,keySource:"wallet-message",hardware:false};},
    async sync(){w.__calls.push("sync");if(syncFails&&w.__calls.filter(c=>c==="sync").length>1)throw Object.assign(new Error(syncFails),{code:syncFails});return {syncedThroughLedger:6100000,newReceipts:0};},
    // `previous` only when the app's client has a previous deployment, as in the SDK.
    async balances(){return {public:[],private:[{asset:"EURC",amount:priv.EURC}],syncedThroughLedger:6100000,
@@ -64,7 +64,7 @@ async function withFakeClient(page:Page,opts:{sendFails?:boolean;relayFails?:boo
    async getShieldedAddress(){return {value:"sbz1:"+"a".repeat(64)+":"+"b".repeat(128),owner:"",registered:false};},
    async lastBackupAt(){return null;},
   };
- },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??"",shieldFails:opts.shieldFails??"",previous:opts.previous??"",moveFails:!!opts.moveFails});
+ },{sendFails:!!opts.sendFails,relayFails:!!opts.relayFails,connectFails:opts.connectFails??"",syncFails:opts.syncFails??"",shieldFails:opts.shieldFails??"",previous:opts.previous??"",moveFails:!!opts.moveFails,connectTimesOut:!!opts.connectTimesOut});
 }
 
 test("balance stays locked until the wallet unlocks it, then shows the pool balance",async({page})=>{
@@ -117,6 +117,40 @@ test("history that doesn't match the pool's on-chain record hides the balance it
  await expect(priv).toContainText("doesn't match what the private pool published");
  await expect(page.getByText("No private funds yet")).toHaveCount(0);
  await expect(page.getByText(/Up to date with ledger/)).toHaveCount(0);
+});
+
+test("unlock downloads the private payment engine first and says so (slow connections)",async({page})=>{
+ // Regression (owner, 2026-12-15): on a slow connection upstream's storage worker ran out of its
+ // fixed 15 s while still downloading its WASM, and Unlock said "Something went wrong".
+ await withFakeClient(page);
+ await page.route("**/spp/dist/workers/storage-worker-module_bg.wasm",async r=>{await new Promise(ok=>setTimeout(ok,1500));await r.continue();});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByText(/Downloading the private payment engine \(\d of 6\)/).first()).toBeVisible();
+ await expect(page.getByText("No private funds yet")).toBeVisible();
+});
+
+test("an upstream worker timeout says the connection was too slow, not 'Something went wrong'",async({page})=>{
+ await withFakeClient(page,{connectTimesOut:true});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ const alert=page.getByTestId("unlock-private").first().getByRole("alert");
+ await expect(alert).toContainText("too slow for the private payment engine to start in time");
+ await expect(alert).toContainText("Nothing was sent");
+});
+
+test("an engine file that fails to download is a clear network error, and Unlock can be retried",async({page})=>{
+ await withFakeClient(page);
+ let fail=true;
+ await page.route("**/spp/dist/workers/storage-worker-module.js",async r=>{if(fail){fail=false;await r.fulfill({status:503,body:""});}else await r.continue();});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByTestId("unlock-private").first().getByRole("alert")).toContainText("Stellar Testnet didn't answer");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByText("No private funds yet")).toBeVisible();
 });
 
 test("adding funds shows honest progress and a receipt only after confirmation",async({page})=>{

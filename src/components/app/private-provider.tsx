@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { CircleSlash, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
 import {
-  privateClient, privateErrorMessage, progressLabel,
+  privateClient, privateErrorMessage, progressLabel, warmPrivateEngine,
   type AppPrivateClient, type Balances, type ProgressEvent, type Receipt, type WalletCapabilities,
 } from "@/lib/private-payments";
 import { walletSigner } from "@/lib/stellar-wallets";
@@ -12,7 +12,7 @@ import { accountMode, findAccount, isDeployed, openAccount, subscribeAccountMode
 
 type Status =
   | { state: "locked" }
-  | { state: "unlocking" }
+  | { state: "unlocking"; step?: string }
   | { state: "ready"; caps: WalletCapabilities }
   | { state: "error"; message: string }
   /** Private payments can't run on this device right now (not a wallet problem): say so instead of offering Unlock again. */
@@ -112,6 +112,14 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
   const unlock = useCallback(async () => {
     setStatus({ state: "unlocking" });
     try {
+      // Progress from downloads still finishing after another failed must not overwrite the error.
+      let warming = true;
+      try {
+        await warmPrivateEngine((done, total) => {
+          if (!warming) return;
+          setStatus(done < total ? { state: "unlocking", step: `Downloading the private payment engine (${done} of ${total})…` } : { state: "unlocking" });
+        });
+      } finally { warming = false; }
       const c = await privateClient();
       let caps: WalletCapabilities;
       if (mode === "passkey") {
@@ -165,7 +173,7 @@ export function UnlockPrivate({ compact = false }: { compact?: boolean }) {
       {status.state === "error" ? <p className="sb-field-error m-0" role="alert">{status.message}</p> : null}
       <div>
         <button type="button" className="sb-btn sb-btn-primary" onClick={() => void unlock()} disabled={busy} aria-busy={busy}>
-          {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {passkey ? "Opening…" : "Approve in your wallet…"}</> : <><KeyRound size={16} aria-hidden /> {passkey ? "Open private balance" : "Unlock private balance"}</>}
+          {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {status.state === "unlocking" && status.step ? status.step : passkey ? "Opening…" : "Approve in your wallet…"}</> : <><KeyRound size={16} aria-hidden /> {passkey ? "Open private balance" : "Unlock private balance"}</>}
         </button>
       </div>
     </div>
