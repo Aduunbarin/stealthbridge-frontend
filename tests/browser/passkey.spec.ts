@@ -26,8 +26,11 @@ async function authenticator(page: Page, prf: boolean): Promise<CDPSession> {
 /** Stand-ins: deployment/rotation/restore (no chain here) and the private client. */
 async function standIns(page: Page, o: { deployFails?: string } = {}) {
   await page.addInitScript(({ deployFails }) => {
-    const w = window as unknown as Record<string, unknown> & { __calls: string[] };
+    const w = window as unknown as Record<string, unknown> & { __calls: string[]; __cspViolations: string[] };
     w.__calls = [];
+    // Content-Security-Policy violations (src/lib/csp.ts): passkey onboarding must cause none.
+    w.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (e) => w.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI}`));
     w.__stealthbridgePasskey = {
       async deploy(record: { address: string }) {
         w.__calls.push("deploy");
@@ -70,6 +73,7 @@ async function standIns(page: Page, o: { deployFails?: string } = {}) {
 }
 
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls);
+const cspViolations = (page: Page) => page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations);
 
 /** Create the passkey in the UI. Returns once the wizard shows the next step. */
 async function createPasskey(page: Page) {
@@ -161,6 +165,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await finishDeploy(page);
     await expect(page.getByText(/Your private keys come from your passkey/)).toBeVisible();
     expect(await calls(page)).toEqual(["deploy"]);
+    expect(await cspViolations(page)).toEqual([]);
     const address = page.getByText(/^C[A-Z2-7]{55}$/).first();
     await expect(address).toBeHidden();
     await page.getByText("Details", { exact: true }).click();
@@ -182,6 +187,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page.getByRole("heading", { name: "Create the account on Stellar" })).toBeVisible();
     await finishDeploy(page);
     await expect(page.getByText(/Your private keys are kept on this device/)).toBeVisible();
+    expect(await cspViolations(page)).toEqual([]);
   });
 
   test("resumes after a closed tab: the passkey is not lost and is not created twice", async ({ page }) => {
