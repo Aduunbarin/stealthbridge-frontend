@@ -243,3 +243,19 @@ test("no pause notice when the RPC still holds the pools' history, or when it ca
  await expect(page.getByRole("heading",{name:"Private balance",exact:true})).toBeVisible();
  await expect(page.getByTestId("history-notice")).toHaveCount(0);
 });
+
+test("on a wide screen, app pages sit centred in the main area, not against the sidebar",async({page})=>{
+ // Regression (owner, 2026-12-15): at 1920 px the passkey wizard and other pages hugged the left edge.
+ await page.setViewportSize({width:1920,height:1080});
+ await signIn(page);
+ await horizon(page,r=>r.fulfill({status:404,json:{}}));
+ for(const path of ["/app","/app/send","/app/passkey/new","/app/settings"]){
+  await page.goto(path);
+  const content=page.locator("main .sb-page").first();
+  await expect(content).toBeVisible();
+  const main=await page.locator("main").first().boundingBox();
+  const box=await content.boundingBox();
+  const left=box!.x-main!.x, right=(main!.x+main!.width)-(box!.x+box!.width);
+  expect(Math.abs(left-right),`${path}: left ${left}, right ${right}`).toBeLessThan(80);
+ }
+});

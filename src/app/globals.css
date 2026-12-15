@@ -293,7 +293,7 @@
   .sb-account-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--color-line); font-size: 14px; color: var(--color-ink-2); }
   .sb-content { flex: 1; padding: 32px var(--gutter) 120px; }
   @media (min-width: 1024px) { .sb-content { padding: 40px 40px 64px; } }
-  .sb-page { width: 100%; max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
+  .sb-page { width: 100%; max-width: 1120px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
   .sb-narrow { max-width: 680px; }
   .sb-breadcrumb { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--color-ink-2); min-width: 0; }
   .sb-breadcrumb li + li::before { content: "/"; margin-right: 8px; color: var(--color-ink-3); }
