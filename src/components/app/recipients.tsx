@@ -48,7 +48,7 @@ export function Recipients({ address }: { address: string }) {
   const addressError =
     to === "" ? "" :
     !parsed ? "That isn't a valid Stellar address." :
-    !payableAddressKind(to) ? "Addresses with a routing ID (starting with M or W) can't be paid yet." :
+    !payableAddressKind(to) ? "Only Stellar accounts starting with G can be paid yet." :
     to === address ? "That's your own sign-in address." :
     items.some((i) => i.recipient_address === to) ? "You've already saved this recipient." : "";
   const nameOk = validBeneficiaryLabel(name.trim()) && name.trim().length > 0;
