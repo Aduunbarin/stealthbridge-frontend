@@ -238,7 +238,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page).toHaveURL(`${BASE}/app`);
     await expect(page.getByTestId("unlock-private").first()).toContainText("passkey account opens your private balance");
     await page.getByRole("button", { name: "Open private balance" }).first().click();
-    await expect(page.getByText("Up to date with ledger 6,100,000.")).toBeVisible();
+    await expect(page.getByTestId("private-balances")).toBeVisible();
     // The account's own public balance, read through the SDK; the address is behind Details.
     await expect(page.getByTestId("passkey-public-balances")).toContainText("25");
     expect((await calls(page)).some((c) => /^connectPasskey:C[A-Z2-7]{55}$/.test(c))).toBe(true);
@@ -291,7 +291,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
 
   test("Settings: recovery replaces the passkey only after a key backup, and the wallet approves it", async ({ page }) => {
     await accountReady(page, true);
-    await page.goto(`${BASE}/app/settings`);
+    await page.goto(`${BASE}/app/settings/security`);
     const section = page.locator("#passkey").last();
     await expect(section).toContainText("Only add funds to your private balance, up to 100 EURC and 100 USDC a day");
     await section.getByRole("button", { name: "Replace the passkey with my recovery wallet" }).click();
@@ -310,7 +310,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
   test("Settings: without an account on this device it points to creating or opening one", async ({ page }) => {
     await standIns(page);
     await signIn(page, BASE);
-    await page.goto(`${BASE}/app/settings`);
+    await page.goto(`${BASE}/app/settings/security`);
     await expect(page.locator("#passkey").last().getByRole("link", { name: /Create or open a passkey account/ })).toHaveAttribute("href", "/app/passkey/new");
   });
 

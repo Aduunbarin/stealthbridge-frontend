@@ -11,7 +11,7 @@ Next.js 16 App Router, deployed on Vercel.
 | `/app` | Home: the signed-in wallet and the status of private payments |
 | `/app/send`, `/app/receive`, `/app/activity` | Send privately, receive, activity and receipts (being built in Phase 1) |
 | `/app/business`, `/app/business/[id]` | Organisations, team and invitations |
-| `/app/recipients`, `/app/privacy`, `/app/settings` | Saved recipients, privacy and data, profile |
+| `/app/recipients`, `/app/privacy`, `/app/settings` | Saved recipients; settings (account, security and recovery, privacy, sessions) |
 
 Main navigation holds only Home, Send, Receive, Activity and Business.
 

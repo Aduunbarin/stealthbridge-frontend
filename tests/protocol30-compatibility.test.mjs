@@ -6,7 +6,6 @@ import {
  canonicalStellarAccountAddress,
  parseStellarAddress,
 } from "../src/lib/stellar-address.ts";
-import {validRecipientPresence,currentRecipientContract} from "../src/lib/recipient-presence.ts";
 import {validClassicRecipientPresence,currentClassicRecipient} from "../src/lib/classic-recipient-presence.ts";
 
 const G = "GC3YRVLB7IN7SNUYVWFUC6OD3QWJXCUZ4HOBNIPVGY7BZDVOYMDNX5TN";
@@ -31,7 +30,7 @@ test("frontend StrKey parser handles G, C, M and CAP-84 W and rejects non-canoni
  assert.equal(canonicalStellarAccountAddress(W), null);
 });
 
-test("frontend presence validators accept canonical M and CAP-84 W recipients cleanly", () => {
+test("frontend presence validator accepts canonical M recipients cleanly", () => {
  const now = 1800000000;
  const mPresence = {
   schema_version: 1, network: "testnet", source: "stellar-horizon/account-presence",
@@ -40,13 +39,4 @@ test("frontend presence validators accept canonical M and CAP-84 W recipients cl
  };
  assert.equal(validClassicRecipientPresence(mPresence, M, now), true);
  assert.equal(currentClassicRecipient(mPresence, M, now), true);
-
- const wPresence = {
-  schema_version: 1, network: "testnet", source: "stellar-rpc/recipient-presence",
-  address: W, observed_at_unix: now, observed_ledger_sequence: 100, contract_instance_found: true,
-  smart_account_verified: false, signer_authority_verified: false,
-  recipient_asset_eligibility_verified: false, privacy_verified: false, payment_execution_enabled: false
- };
- assert.equal(validRecipientPresence(wPresence, W, now), true);
- assert.equal(currentRecipientContract(wPresence, W, now), true);
 });

@@ -75,7 +75,8 @@ test("balance stays locked until the wallet unlocks it, then shows the pool bala
  await expect(page.getByText("No private funds yet")).toHaveCount(0);
  await page.getByRole("button",{name:"Unlock private balance"}).first().click();
  await expect(page.getByText("No private funds yet")).toBeVisible();
- await expect(page.getByText("Up to date with ledger 6,100,000.")).toBeVisible();
+ // No ledger number on the balance: freshness is relative time, and nothing while fresh.
+ await expect(page.getByText(/ledger/i).filter({hasText:/\d/})).toHaveCount(0);
  expect(await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).toEqual(["connect:varial","sync"]);
 });
 
@@ -166,8 +167,13 @@ test("adding funds shows honest progress and a receipt only after confirmation",
  await approve.click();
  const progress=page.getByTestId("operation-progress");
  await expect(progress).toContainText(/Building the privacy proof on this device… \d+ s|Approve in your wallet|Waiting for Stellar to confirm/);
- await expect(page.getByTestId("confirmed-receipt")).toContainText("Confirmed on Stellar Testnet in ledger 6,100,000.");
- await expect(page.getByRole("link",{name:/Stellar Expert/})).toHaveAttribute("href",/abab/);
+ const receipt=page.getByTestId("confirmed-receipt");
+ await expect(receipt).toContainText(/Confirmed on Stellar Testnet at \d{1,2}[:.]\d{2}/);
+ // The ledger number, hash and explorer link sit in a collapsed Details row.
+ await expect(receipt.getByText("Ledger 6,100,000")).toBeHidden();
+ await receipt.getByText("Details",{exact:true}).click();
+ await expect(receipt.getByText("Ledger 6,100,000")).toBeVisible();
+ await expect(receipt.getByRole("link",{name:/Stellar Expert/})).toHaveAttribute("href",/abab/);
  // In-app navigation keeps the unlocked balance; the receipt is listed in Activity.
  await page.getByRole("navigation",{name:"Product areas"}).getByRole("link",{name:"Activity"}).click();
  await expect(page.getByTestId("receipt-list")).toContainText("Added to private balance");
@@ -356,10 +362,13 @@ test("funds in the previous pool: review what is public, move with honest progre
  await expect(progress).toContainText(/Step 1 of 2, out of the previous pool: /);
  await expect(progress).toContainText(/Step 2 of 2, into the updated pool: /);
  const done=page.getByTestId("move-receipt");
- await expect(done).toContainText("Both steps confirmed on Stellar Testnet (ledgers 6,100,001 and 6,100,002)");
+ await expect(done).toContainText(/Both steps confirmed on Stellar Testnet at \d{1,2}[:.]\d{2}/);
+ await done.getByText("Details",{exact:true}).click();
+ await expect(done).toContainText("Ledger 6,100,001");
+ await expect(done).toContainText("Ledger 6,100,002");
  await expect(done).toContainText("Link between your old and new private balances");
- await expect(done.getByRole("link",{name:"Step 1 on Stellar Expert"})).toHaveAttribute("href",/aaaa/);
- await expect(done.getByRole("link",{name:"Step 2 on Stellar Expert"})).toHaveAttribute("href",/dddd/);
+ await expect(done.getByRole("link",{name:/Stellar Expert/}).first()).toHaveAttribute("href",/aaaa/);
+ await expect(done.getByRole("link",{name:/Stellar Expert/}).nth(1)).toHaveAttribute("href",/dddd/);
  expect((await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls)).filter(c=>c.startsWith("move"))).toEqual(["move:EURC"]);
  await done.getByRole("link",{name:"Back to Balance"}).click();
  await expect(page.getByTestId("previous-pool")).toHaveCount(0);
@@ -377,7 +386,8 @@ test("a move that fails after the withdrawal says the funds are in the public ba
  await expect(alert).toContainText("Step 1 is confirmed");
  await expect(alert).toContainText("didn't go through");
  await expect(alert.getByRole("link",{name:"Add funds privately"})).toHaveAttribute("href","/app/shield");
- await expect(alert.getByRole("link",{name:"See step 1 on Stellar Expert"})).toHaveAttribute("href",/aaaa/);
+ await alert.getByText("Details",{exact:true}).click();
+ await expect(alert.getByRole("link",{name:/Stellar Expert/})).toHaveAttribute("href",/aaaa/);
  await expect(page.getByTestId("move-receipt")).toHaveCount(0);
  await expect(page.getByText(/Moved to the updated pool/)).toHaveCount(0);
 });

@@ -82,7 +82,7 @@ The app must say this, and nothing stronger, wherever it talks about privacy. Th
 | `/app/business`, `/app/business/[id]` | Signed in | Register a business, organisations you belong to, team and invitations |
 | `/app/recipients` | Signed in | Saved recipients (address checked against the network, never claimed as ownership) |
 | `/app/privacy` | Signed in | Redirects to the Privacy section of Settings |
-| `/app/settings` | Signed in | Account, private keys, privacy, network status, profile, sessions |
+| `/app/settings` | Signed in | Four pages: Account, Security and recovery, Privacy, Sessions (system status is linked from the sidebar) |
 
 The Personal workspace navigation holds only **Balance, Send, Receive, Activity** and Settings. Saved recipients are reached from Send. Once the wallet belongs to a business, a workspace switcher offers Personal and each business (Overview, Payouts, Approvals, Team, Business profile, Developers). On phones the bottom tab bar shows the first four and a More menu.
 

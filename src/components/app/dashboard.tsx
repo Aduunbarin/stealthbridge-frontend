@@ -13,6 +13,7 @@ import { HistoryNotice } from "@/components/app/history-notice";
 import { PreviousPoolFunds } from "@/components/app/move-flow";
 import { AddressDisplay } from "@/components/ui/address-field";
 import { DAILY_LIMIT_TEXT } from "@/lib/passkey-account";
+import { updatedLabel } from "@/lib/relative-time";
 
 type Load = { status: "loading" } | { status: "error"; timedOut: boolean } | { status: "ready"; account: PublicAccount };
 
@@ -170,9 +171,17 @@ function PrivateBalance() {
         {any ? <Link href="/app/withdraw" className="sb-btn sb-btn-ghost sb-btn-sm"><ArrowUpRight size={15} aria-hidden /> Move to public</Link> : null}
       </div>
       <PreviousPoolFunds />
-      {data.balances?.syncedThroughLedger ? <p className="m-0 text-[13px] text-ink-3">Up to date with ledger {data.balances.syncedThroughLedger.toLocaleString("en")}.</p> : null}
+      <UpdatedAgo at={data.readAt} />
     </div>
   );
+}
+
+/** Relative freshness of the private balance; nothing while it is fresh. */
+function UpdatedAgo({ at }: { at: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const label = at === null ? null : updatedLabel(at, now);
+  return label ? <p className="m-0 text-[13px] text-ink-3" data-testid="balance-updated">{label}</p> : null;
 }
 
 function RecentActivity() {

@@ -8,6 +8,7 @@ import {
 } from "@/lib/private-payments";
 import { walletSigner } from "@/lib/stellar-wallets";
 import { reportClientError } from "@/lib/error-report";
+import { localTime } from "@/lib/relative-time";
 import { accountMode, findAccount, isDeployed, openAccount, subscribeAccountMode, type AccountMode } from "@/lib/passkey-account";
 
 type Status =
@@ -31,7 +32,7 @@ function unlockErrorMessage(e: unknown): string {
 /** SDK codes that mean "not on this device, not now" rather than "try unlocking again". */
 const UNAVAILABLE_CODES = new Set(["HISTORY_UNAVAILABLE", "HISTORY_MISMATCH", "MAINNET_BLOCKED"]);
 
-type Data = { balances: Balances | null; receipts: Receipt[]; syncing: boolean; syncError: string | null };
+type Data = { balances: Balances | null; receipts: Receipt[]; syncing: boolean; syncError: string | null; /** When the balances were last read (ms). */ readAt: number | null };
 
 type Ctx = {
   address: string;
@@ -69,7 +70,7 @@ export function usePrivatePayments(): Ctx {
  */
 export function PrivatePaymentsProvider({ address, children }: { address: string; children: ReactNode }) {
   const [status, setStatus] = useState<Status>({ state: "locked" });
-  const [data, setData] = useState<Data>({ balances: null, receipts: [], syncing: false, syncError: null });
+  const [data, setData] = useState<Data>({ balances: null, receipts: [], syncing: false, syncError: null, readAt: null });
   const mode = useSyncExternalStore(subscribeAccountMode, () => accountMode(address), () => "wallet" as AccountMode);
   const [passkeyAccount, setPasskeyAccount] = useState<string | null>(null);
   // The account's address is public and known from this device's record, before anything is unlocked.
@@ -94,12 +95,12 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
         if (sync) await c.sync();
         return { balances: await c.balances(), receipts: await c.receipts() };
       });
-      setData({ balances, receipts, syncing: false, syncError: null });
+      setData({ balances, receipts, syncing: false, syncError: null, readAt: Date.now() });
     } catch (e) {
       const code = (e as { code?: string })?.code;
       if (code && UNAVAILABLE_CODES.has(code)) {
         // e.g. HISTORY_MISMATCH: what was read can't be trusted, so show none of it.
-        setData({ balances: null, receipts: [], syncing: false, syncError: null });
+        setData({ balances: null, receipts: [], syncing: false, syncError: null, readAt: null });
         reportClientError(e);
         setStatus({ state: "unavailable", message: privateErrorMessage(e) });
         return;
@@ -235,11 +236,32 @@ export function useOperation() {
   return { ...op, run, reset };
 }
 
+/** The technical record of a confirmed transaction, collapsed on receipts. */
+export function TransactionDetails({ rows }: { rows: { label: string; ledger: number; txHash?: string }[] }) {
+  return (
+    <details className="text-[14px]" data-testid="receipt-details">
+      <summary className="cursor-pointer text-ink-2">Details</summary>
+      <div className="mt-3 grid gap-4">
+        {rows.map((r) => (
+          <dl key={r.label} className="sb-details !mt-0">
+            <dt>{r.label}</dt><dd>Ledger {r.ledger.toLocaleString("en")}</dd>
+            {r.txHash ? <>
+              <dt>Transaction</dt><dd><code className="sb-mono sb-break">{r.txHash}</code></dd>
+              <dt>Public record</dt><dd><a className="sb-link" href={`https://stellar.expert/explorer/testnet/tx/${r.txHash}`} target="_blank" rel="noreferrer">See it on Stellar Expert</a></dd>
+            </> : null}
+          </dl>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /** A confirmed receipt from the SDK: each row says whether it is private or public. */
 export function ConfirmedReceipt({ receipt }: { receipt: Receipt }) {
+  const time = localTime(receipt.confirmedAt);
   return (
     <div className="grid gap-4" data-testid="confirmed-receipt">
-      <p className="sb-alert m-0" data-tone="success" role="status">Confirmed on Stellar Testnet in ledger {receipt.ledger.toLocaleString("en")}.</p>
+      <p className="sb-alert m-0" data-tone="success" role="status">Confirmed on Stellar Testnet{time ? ` at ${time}` : ""}.</p>
       <dl className="sb-receipt m-0">
         {receipt.rows.map((r) => (
           <div key={r.label} className="sb-receipt-row">
@@ -251,9 +273,7 @@ export function ConfirmedReceipt({ receipt }: { receipt: Receipt }) {
           </div>
         ))}
       </dl>
-      {receipt.txHash ? (
-        <a className="sb-link text-[14px]" href={`https://stellar.expert/explorer/testnet/tx/${receipt.txHash}`} target="_blank" rel="noreferrer">See the public transaction on Stellar Expert</a>
-      ) : null}
+      <TransactionDetails rows={[{ label: "Confirmed in", ledger: receipt.ledger, txHash: receipt.txHash }]} />
     </div>
   );
 }

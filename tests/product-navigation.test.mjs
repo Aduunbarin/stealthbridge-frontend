@@ -32,7 +32,7 @@ test("public XLM payment and off-vision screens are gone",async()=>{
 });
 
 test("customer copy never says private payments are permanently unavailable, and states the public edges",async()=>{
- for(const file of ["src/components/home.tsx","src/components/settings/settings.tsx","src/components/app/dashboard.tsx","src/components/app/send-flow.tsx","src/components/app/shield-flow.tsx","src/components/app/receive.tsx"]){
+ for(const file of ["src/components/home.tsx","src/components/settings/account.tsx","src/components/settings/security.tsx","src/components/settings/privacy.tsx","src/components/app/dashboard.tsx","src/components/app/send-flow.tsx","src/components/app/shield-flow.tsx","src/components/app/receive.tsx"]){
   const src=await get(file);
   assert.doesNotMatch(src,/Not available yet|payments are public on Stellar|not confidential/i,file);
  }

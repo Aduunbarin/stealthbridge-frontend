@@ -98,7 +98,7 @@ test("receive, activity and receipt show real session data and honest empty stat
  await expect(page.locator("main")).not.toContainText(/XLM payment|passkey account|Soroban|XDR|nullifier|Groth16/i);
 });
 
-test("settings: account, keys, privacy, network, profile and sessions, honestly",async({page})=>{
+test("settings: four short pages, each answering one question",async({page})=>{
  const address=await signIn(page);
  let saved:Record<string,unknown>|null=null;
  await page.route("**/api/account/profile",async route=>{
@@ -107,30 +107,44 @@ test("settings: account, keys, privacy, network, profile and sessions, honestly"
    profile:{display_name:"Ada",use_case:"both",residence_country:"NG",updated_at_unix:1800000000,...(saved??{})},
    payment_execution_enabled:false,organization_payment_authorized:false}});
  });
- await page.route("**/api/diagnostics/features",r=>r.fulfill({json:{schema_version:2,network:"testnet",observed_at_unix:1800000000,
-  features:{account_beneficiaries:"active",relay:"configured",private_payments:"testnet"}}}));
+ await page.route("**/api/account/sessions",r=>r.fulfill({json:{items:[]}}));
  await page.goto("/app/privacy");
- await expect(page).toHaveURL(/\/app\/settings#privacy$/);
+ await expect(page).toHaveURL(/\/app\/settings\/privacy$/);
  await expect(page.getByRole("heading",{level:1,name:"Settings"})).toBeVisible();
- for(const h of ["Account","Private keys and recovery","Privacy","Network","Profile","Sessions"])
-  await expect(page.getByRole("heading",{level:2,name:h,exact:true})).toBeVisible();
+ const tabs=page.getByRole("navigation",{name:"Settings sections"});
+ for(const [name,href] of [["Account","/app/settings"],["Security and recovery","/app/settings/security"],["Privacy","/app/settings/privacy"],["Sessions","/app/settings/sessions"]])
+  await expect(tabs.getByRole("link",{name,exact:true})).toHaveAttribute("href",href);
+ await expect(tabs.getByRole("link",{name:"Privacy",exact:true})).toHaveAttribute("aria-current","page");
+ // Privacy: only the choices, the relay note and the link out. No network or service text anywhere in Settings.
+ await expect(page.getByLabel("Hide my address")).toBeChecked();
+ await expect(page.getByTestId("relay-note")).toHaveText("The StealthBridge relay can see that your signed-in session submitted a transaction; it never sees your keys or amounts in the pool.");
+ await expect(page.getByRole("link",{name:"How privacy works"})).toHaveAttribute("href","/privacy");
+ await expect(page.locator("#privacy").getByRole("button",{name:"Unlock private balance"})).toBeVisible();
+ await expect(page.locator("main")).not.toContainText(/Network|Fee sponsoring|history service|Open on Testnet/);
+ // Account: inline display name, the wallet's address, switching and signing out.
+ await tabs.getByRole("link",{name:"Account",exact:true}).click();
+ await expect(page).toHaveURL(/\/app\/settings$/);
  await expect(page.locator("#account code")).toHaveText(address);
- // Keys exist only after the wallet unlocks the private balance on this device.
- await expect(page.locator("#keys").getByRole("button",{name:"Unlock private balance"})).toBeVisible();
- await expect(page.getByRole("button",{name:"Download backup"})).toHaveCount(0);
- await expect(page.locator("#privacy").getByRole("link",{name:"Turn it on in Receive"})).toHaveAttribute("href","/app/receive");
- await expect(page.getByText(/Moving money into the pool|adding funds to the pool and taking them out/)).toBeVisible();
- await expect(page.locator("#network")).toContainText("Open on Testnet");
- await expect(page.locator("#network")).toContainText("roughly the last 7 days");
- await expect(page.locator("#network").getByRole("link",{name:/Full system status/})).toHaveAttribute("href","/status");
+ await expect(page.getByText("Ada",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Edit"}).click();
  await expect(page.getByLabel("Display name")).toHaveValue("Ada");
- await expect(page.getByText(/Country of residence|What brings you/)).toHaveCount(0);
  await page.getByLabel("Display name").fill("Ada L");
  await page.getByRole("button",{name:"Save",exact:true}).click();
  await expect(page.getByText("Saved",{exact:true})).toBeVisible();
  expect(saved).toEqual({display_name:"Ada L",use_case:"both",residence_country:"NG"});
+ await expect(page.getByRole("button",{name:"Switch wallet"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Sign out",exact:true}).first()).toBeVisible();
+ // Security and recovery: private keys exist only after the wallet unlocks them on this device.
+ await tabs.getByRole("link",{name:"Security and recovery"}).click();
+ await expect(page.locator("#keys").getByRole("button",{name:"Unlock private balance"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Download backup"})).toHaveCount(0);
+ await expect(page.locator("#passkey").getByRole("link",{name:/Create or open a passkey account/})).toHaveAttribute("href","/app/passkey/new");
+ // Sessions.
+ await tabs.getByRole("link",{name:"Sessions"}).click();
  await expect(page.getByRole("button",{name:"Sign out on this device"})).toBeVisible();
  await expect(page.getByRole("button",{name:"Sign out everywhere"})).toBeVisible();
+ // System status lives in the sidebar footer, next to the Testnet badge.
+ await expect(page.getByRole("complementary",{name:"Sidebar"}).getByRole("link",{name:"System status"})).toHaveAttribute("href","/status");
 });
 
 test("signed-in screens fit a phone and keep the tab bar",async({page})=>{
