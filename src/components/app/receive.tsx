@@ -1,11 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Copy, Link2, Radio } from "lucide-react";
 import { AddressDisplay } from "@/components/ui/address-field";
 import { Badge } from "@/components/ui/badge";
-import type { ShieldedAddress } from "@/lib/private-payments";
-import { privateErrorMessage } from "@/lib/private-payments";
-import { ConfirmedReceipt, OperationProgress, UnlockPrivate, useOperation, usePrivatePayments } from "@/components/app/private-provider";
+import { ConfirmedReceipt, OperationProgress, UnlockPrivate, usePrivatePayments } from "@/components/app/private-provider";
+import { usePrivateReceiving } from "@/components/app/private-receiving";
 
 /**
  * Receiving details. A sender can pay the Stellar address privately once it
@@ -49,16 +48,7 @@ export function Receive({ address }: { address: string }) {
 
 function PrivateReceiving({ copied, onCopy }: { copied: boolean; onCopy: (text: string) => void }) {
   const { status, mode } = usePrivatePayments();
-  const op = useOperation();
-  const [shielded, setShielded] = useState<ShieldedAddress | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { client, exclusive } = usePrivatePayments();
-  useEffect(() => {
-    if (status.state !== "ready") return;
-    let live = true;
-    exclusive(() => client().getShieldedAddress()).then((a) => { if (live) setShielded(a); }, (e) => { if (live) setError(privateErrorMessage(e)); });
-    return () => { live = false; };
-  }, [status.state, client, exclusive, op.receipt]);
+  const { shielded, error, op, turnOn } = usePrivateReceiving();
   return (
     <section className="sb-panel grid content-start gap-5 md:!p-8" aria-labelledby="receive-private">
       <div className="sb-card-row">
@@ -78,7 +68,7 @@ function PrivateReceiving({ copied, onCopy }: { copied: boolean; onCopy: (text: 
               {op.error ? <p className="sb-field-error m-0" role="alert">{op.error}</p> : null}
               {op.receipt ? <ConfirmedReceipt receipt={op.receipt} /> : (
                 <div><button type="button" className="sb-btn sb-btn-primary" disabled={op.busy} aria-busy={op.busy}
-                  onClick={() => void op.run((c, onProgress) => c.register({ onProgress }))}><Radio size={16} aria-hidden /> Turn on private receiving</button></div>
+                  onClick={turnOn}><Radio size={16} aria-hidden /> Turn on private receiving</button></div>
               )}
             </div>
           )}

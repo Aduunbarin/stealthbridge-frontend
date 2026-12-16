@@ -17,7 +17,7 @@ test("settings lists sessions and signs out everywhere",async({page})=>{
   return route.fulfill({json:{revoked:2},headers:{"set-cookie":"sb_user_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"}});
  });
  await page.route("**/api/auth/logout",route=>route.fulfill({json:{authenticated:false}}));
- await page.goto("/app/settings#sessions");
+ await page.goto("/app/settings/sessions");
  const list=page.getByRole("list",{name:"Active sessions"});
  await expect(list.getByText("Chrome on Linux")).toBeVisible();
  await expect(list.getByText("Safari on iOS")).toBeVisible();
@@ -31,7 +31,7 @@ test("sessions that can't load show an error with retry and keep this-device sig
  await signIn(page);
  let calls=0;
  await page.route("**/api/account/sessions",route=>{calls++;return calls===1?route.fulfill({status:503,json:{code:"UNAVAILABLE"}}):route.fulfill({json:{items}});});
- await page.goto("/app/settings#sessions");
+ await page.goto("/app/settings/sessions");
  await expect(page.getByText("We couldn't load your sessions.")).toBeVisible();
  await expect(page.getByRole("button",{name:"Sign out everywhere"})).toBeDisabled();
  await expect(page.getByRole("button",{name:"Sign out on this device"})).toBeEnabled();

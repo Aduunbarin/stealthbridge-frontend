@@ -39,7 +39,7 @@ test("only the plain-pool circuits are served, each checked against circuits.jso
 });
 
 test("no screen still claims private payments are not open", async () => {
-  for (const f of ["src/components/app/send-flow.tsx", "src/components/app/shield-flow.tsx", "src/components/app/dashboard.tsx", "src/components/settings/settings.tsx", "src/components/app/receive.tsx"]) {
+  for (const f of ["src/components/app/send-flow.tsx", "src/components/app/shield-flow.tsx", "src/components/app/dashboard.tsx", "src/components/settings/security.tsx", "src/components/settings/privacy.tsx", "src/components/app/receive.tsx"]) {
     assert.doesNotMatch(await read(f), /opens on Stellar Testnet soon|when private payments open|RailNotice/, f);
   }
 });
@@ -59,9 +59,10 @@ test("the history service URL is a build-time setting passed to the SDK", async 
   assert.match(src, /bootnodeUrl: BOOTNODE_URL/);
 });
 
-test("Settings describes the live history service, not an indexer that is coming", async () => {
-  const src = await read("src/components/settings/settings.tsx");
-  assert.doesNotMatch(src, /indexer, which is coming/);
-  assert.match(src, /BOOTNODE_URL\s*\?\s*"[^"]*StealthBridge history service[^"]*never your keys/);
+test("Settings carries no network, feature-flag or history-service text", async () => {
+  for (const f of ["account", "security", "privacy", "sessions", "settings-nav"]) {
+    const src = await read(`src/components/settings/${f}.tsx`);
+    assert.doesNotMatch(src, /BOOTNODE|history service|loadFeatureStatus|Fee sponsoring|Not configured/i, f);
+  }
 });
 

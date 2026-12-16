@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 test("balance reads only real public data and invents no private balance; settings keep the display name only",async()=>{
  const home=await readFile("src/components/app/dashboard.tsx","utf8");
  const horizon=await readFile("src/lib/horizon.ts","utf8");
- const settings=await readFile("src/components/settings/settings.tsx","utf8");
+ const settings=await readFile("src/components/settings/account.tsx","utf8");
  assert.match(home,/readPublicAccount\(address, ctl\.signal\)/);
  assert.match(horizon,/horizon-testnet\.stellar\.org/);
  assert.match(home,/Private balance unavailable/);

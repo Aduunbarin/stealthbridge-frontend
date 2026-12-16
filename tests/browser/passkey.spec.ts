@@ -291,7 +291,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
 
   test("Settings: recovery replaces the passkey only after a key backup, and the wallet approves it", async ({ page }) => {
     await accountReady(page, true);
-    await page.goto(`${BASE}/app/settings`);
+    await page.goto(`${BASE}/app/settings/security`);
     const section = page.locator("#passkey").last();
     await expect(section).toContainText("Only add funds to your private balance, up to 100 EURC and 100 USDC a day");
     await section.getByRole("button", { name: "Replace the passkey with my recovery wallet" }).click();
@@ -310,7 +310,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
   test("Settings: without an account on this device it points to creating or opening one", async ({ page }) => {
     await standIns(page);
     await signIn(page, BASE);
-    await page.goto(`${BASE}/app/settings`);
+    await page.goto(`${BASE}/app/settings/security`);
     await expect(page.locator("#passkey").last().getByRole("link", { name: /Create or open a passkey account/ })).toHaveAttribute("href", "/app/passkey/new");
   });
 

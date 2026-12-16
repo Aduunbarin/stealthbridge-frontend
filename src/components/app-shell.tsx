@@ -147,7 +147,7 @@ export function AppShell({ address, children }: { address: string; children: Rea
   const business = currentId && list.state === "ready" ? list.businesses.find((b) => b.id === currentId) : undefined;
   const items = currentId ? businessItems(currentId, business) : PERSONAL;
   const tabs = items.slice(0, 4);
-  const workspaceName = currentId ? business?.name ?? "Business" : pathname.startsWith("/app/business/new") || pathname === "/app/settings" ? null : "Personal";
+  const workspaceName = currentId ? business?.name ?? "Business" : pathname.startsWith("/app/business/new") || pathname.startsWith("/app/settings") ? null : "Personal";
   const section = SECTION.find(([re]) => re.test(pathname))?.[1];
 
   useEffect(() => {
@@ -168,7 +168,10 @@ export function AppShell({ address, children }: { address: string; children: Rea
           </nav>
           <div className="sb-sidebar-foot grid gap-3">
             <nav className="sb-nav -mx-3" aria-label="Account"><NavLink item={SETTINGS} pathname={pathname} /></nav>
-            <span className="sb-badge self-start" data-tone="pending"><span className="sb-dot !bg-pending !shadow-none" aria-hidden /> Stellar Testnet</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="sb-badge" data-tone="pending"><span className="sb-dot !bg-pending !shadow-none" aria-hidden /> Stellar Testnet</span>
+              <Link href="/status" className="sb-link !min-h-0 text-[12px]">System status</Link>
+            </div>
             <span>Test assets only. No real money.</span>
           </div>
         </aside>
@@ -221,7 +224,7 @@ export function AppShell({ address, children }: { address: string; children: Rea
               <nav className="sb-nav mt-3" aria-label="More destinations">
                 {[...items.slice(4), SETTINGS].map((item) => <NavLink key={item.href} item={item} pathname={pathname} onClick={() => setSheet(false)} />)}
               </nav>
-              <div className="mt-4"><AccountLogout /></div>
+              <div className="mt-4 flex flex-wrap items-center gap-4"><AccountLogout /><Link href="/status" className="sb-link" onClick={() => setSheet(false)}>System status</Link></div>
             </div>
           </>
         ) : null}

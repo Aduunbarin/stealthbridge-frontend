@@ -71,7 +71,7 @@ test("the SDK relay client turns the route's replies into the codes the app word
 });
 
 test("one RP ID: components never hard-code it", async () => {
-  for (const f of ["src/lib/passkey-account.ts", "src/components/passkey/onboarding.tsx", "src/components/settings/settings.tsx"]) {
+  for (const f of ["src/lib/passkey-account.ts", "src/components/passkey/onboarding.tsx", "src/components/settings/security.tsx"]) {
     assert.doesNotMatch(await readFile(f, "utf8"), /stealthbridge\.vercel\.app/, f);
   }
 });
