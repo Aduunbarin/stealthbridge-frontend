@@ -386,6 +386,7 @@ test("a move that fails after the withdrawal says the funds are in the public ba
  await expect(alert).toContainText("Step 1 is confirmed");
  await expect(alert).toContainText("didn't go through");
  await expect(alert.getByRole("link",{name:"Add funds privately"})).toHaveAttribute("href","/app/shield");
+ await alert.getByText("Details",{exact:true}).click();
  await expect(alert.getByRole("link",{name:/Stellar Expert/})).toHaveAttribute("href",/aaaa/);
  await expect(page.getByTestId("move-receipt")).toHaveCount(0);
  await expect(page.getByText(/Moved to the updated pool/)).toHaveCount(0);

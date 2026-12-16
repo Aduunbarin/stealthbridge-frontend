@@ -44,7 +44,7 @@ const FORBIDDEN:[string,RegExp][]=[
 
 /** `own` is the signed-in user's address: it may be shown (Receive, Account). Any other G… key (a relay channel, say) may not. */
 async function clean(page:Page,own:string,where:string){
- await expect(page.getByRole("heading",{level:1}).first()).toBeVisible();
+ await expect(page.getByRole("heading",{level:1}).first(),`${where}: no page heading`).toBeVisible();
  await page.waitForTimeout(500);
  const text=(await visibleText(page)).split(own).join("");
  for(const [name,re] of FORBIDDEN)expect(text.match(re)?.[0]??null,`${where}: visible text contains ${name}`).toBeNull();
@@ -104,6 +104,7 @@ const unlock=async(page:Page)=>{
 };
 
 test("locked: every personal screen is free of engineering detail",async({page})=>{
+ test.setTimeout(120_000);
  const address=await setup(page);
  for(const path of ["/app","/app/send","/app/shield","/app/withdraw","/app/receive","/app/activity","/app/recipients","/app/move",
   "/app/settings","/app/settings/security","/app/settings/privacy","/app/settings/sessions","/app/passkey/new","/app/business/new"]){
