@@ -238,7 +238,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page).toHaveURL(`${BASE}/app`);
     await expect(page.getByTestId("unlock-private").first()).toContainText("passkey account opens your private balance");
     await page.getByRole("button", { name: "Open private balance" }).first().click();
-    await expect(page.getByText("Up to date with ledger 6,100,000.")).toBeVisible();
+    await expect(page.getByTestId("private-balances")).toBeVisible();
     // The account's own public balance, read through the SDK; the address is behind Details.
     await expect(page.getByTestId("passkey-public-balances")).toContainText("25");
     expect((await calls(page)).some((c) => /^connectPasskey:C[A-Z2-7]{55}$/.test(c))).toBe(true);

@@ -12,7 +12,8 @@ import { reportClientError } from "@/lib/error-report";
 import { shortAddress } from "@/components/app-shell";
 import { Receipt } from "@/components/ui/receipt";
 import { EmptyState } from "@/components/ui/states";
-import { UnlockPrivate, usePrivatePayments } from "@/components/app/private-provider";
+import { TransactionDetails, UnlockPrivate, usePrivatePayments } from "@/components/app/private-provider";
+import { localTime } from "@/lib/relative-time";
 
 /** What the previous pool holds on this device, from the SDK; empty when there is no previous deployment. */
 export function usePreviousFunds(): Array<{ asset: PrivateAsset; amount: string }> {
@@ -155,10 +156,11 @@ export function MoveFlow({ address }: { address: string }) {
                 ? "It is either in your public balance or already in your private balance. Check your balance in a few minutes before trying again."
                 : `Step 1 is confirmed: the funds left the previous pool for ${shortAddress(run.incomplete.account)}. Step 2, adding them to the updated pool, didn't go through. You can add them privately from your public balance when you're ready.`}
             </p>
-            <div className="flex flex-wrap gap-3">
-              <a className="sb-link text-[14px]" href={`https://stellar.expert/explorer/testnet/tx/${run.incomplete.txHash}`} target="_blank" rel="noreferrer">See step 1 on Stellar Expert</a>
-              {run.incomplete.unconfirmed ? null : <Link href="/app/shield" className="sb-link text-[14px]"><Plus size={14} aria-hidden /> Add funds privately</Link>}
-            </div>
+            <details className="text-[14px]">
+              <summary className="cursor-pointer">Details</summary>
+              <p className="mt-2 mb-0">Step 1 transaction: <code className="sb-mono sb-break">{run.incomplete.txHash}</code> <a className="sb-link" href={`https://stellar.expert/explorer/testnet/tx/${run.incomplete.txHash}`} target="_blank" rel="noreferrer">See it on Stellar Expert</a></p>
+            </details>
+            {run.incomplete.unconfirmed ? null : <div><Link href="/app/shield" className="sb-link text-[14px]"><Plus size={14} aria-hidden /> Add funds privately</Link></div>}
           </div>
         ) : <p className="sb-field-error m-0" role="alert">{run.message}</p>
       ) : null}
@@ -179,7 +181,7 @@ function MoveDone({ receipt }: { receipt: MoveReceipt }) {
     <section className="sb-panel grid gap-5 md:!p-8" aria-labelledby="move-done-title" data-testid="move-receipt">
       <h2 id="move-done-title" className="sb-h3">Moved to the updated pool</h2>
       <p className="sb-alert m-0" data-tone="success" role="status">
-        Both steps confirmed on Stellar Testnet (ledgers {receipt.withdrawal.ledger.toLocaleString("en")} and {receipt.deposit.ledger.toLocaleString("en")}).
+        Both steps confirmed on Stellar Testnet{localTime(receipt.deposit.confirmedAt) ? ` at ${localTime(receipt.deposit.confirmedAt)}` : ""}.
       </p>
       <dl className="sb-receipt m-0">
         {receipt.rows.map((r) => (
@@ -192,11 +194,11 @@ function MoveDone({ receipt }: { receipt: MoveReceipt }) {
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap gap-4">
-        <a className="sb-link text-[14px]" href={`https://stellar.expert/explorer/testnet/tx/${receipt.withdrawal.txHash}`} target="_blank" rel="noreferrer">Step 1 on Stellar Expert</a>
-        <a className="sb-link text-[14px]" href={`https://stellar.expert/explorer/testnet/tx/${receipt.deposit.txHash}`} target="_blank" rel="noreferrer">Step 2 on Stellar Expert</a>
-        <Link href="/app" className="sb-link text-[14px]">Back to Balance</Link>
-      </div>
+      <TransactionDetails rows={[
+        { label: "Step 1 confirmed in", ledger: receipt.withdrawal.ledger, txHash: receipt.withdrawal.txHash },
+        { label: "Step 2 confirmed in", ledger: receipt.deposit.ledger, txHash: receipt.deposit.txHash },
+      ]} />
+      <div><Link href="/app" className="sb-link text-[14px]">Back to Balance</Link></div>
     </section>
   );
 }
