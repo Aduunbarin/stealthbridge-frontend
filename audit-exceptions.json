@@ -1,0 +1,7 @@
+[
+  {
+    "id": "GHSA-mrhx-c7xc-m3w5",
+    "reason": "zod 3, pinned by @reown/appkit-wallet and @coinbase/cdp-sdk inside Stellar Wallets Kit 2.8.0; no fixed zod 3 exists. Memory exhaustion while validating oversized input in the user's own browser tab, never on our server.",
+    "expires": "2027-01-31"
+  }
+]
