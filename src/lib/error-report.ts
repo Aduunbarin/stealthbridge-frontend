@@ -23,6 +23,8 @@ const MESSAGES = {
   MAINNET_BLOCKED: "A non-Testnet network was refused.",
   HISTORY_UNAVAILABLE: "This device couldn't get the older pool history it needs.",
   HISTORY_MISMATCH: "The synced pool history didn't match what the pool published.",
+  ARTIFACT_MISMATCH: "A private payment engine file wasn't the checked version, so it wasn't run.",
+  POOL_CODE_MISMATCH: "The private pool on Stellar wasn't running the checked version.",
   RELAY_UNAVAILABLE: "The relay that hides the sender address wasn't available.",
   RELAY_REFUSED: "The relay that hides the sender address refused the transaction.",
   RELAY_RATE_LIMITED: "The relay that hides the sender address was busy or at its limit.",

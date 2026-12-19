@@ -12,7 +12,8 @@ export default defineConfig({
  retries:process.env.CI?2:0,
  workers:1,
  timeout:30_000,
- expect:{timeout:5_000},
+ // Unlock really downloads and checks the 14 MB private payment engine in every new browser context.
+ expect:{timeout:15_000},
  reporter:process.env.CI?[["line"],["html",{open:"never"}]]:[["list"],["html",{open:"never"}]],
  use:{
   baseURL,

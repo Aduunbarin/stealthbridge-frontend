@@ -73,6 +73,18 @@ export function appDeployment(sdk: Pick<Sdk, "withStealthBridgePools" | "TESTNET
 
 let warmPromise: Promise<void> | null = null;
 
+/** Engine files arriving now, so a retry after one failed joins the others instead of downloading them again. */
+const arriving = new Map<string, Promise<{ status: number; body: ArrayBuffer }>>();
+function engineFile(url: string, init?: RequestInit) {
+  const key = `${init?.cache ?? "default"} ${url}`;
+  let file = arriving.get(key);
+  if (!file) {
+    file = fetch(url, init).then(async (res) => ({ status: res.status, body: await res.arrayBuffer() })).finally(() => arriving.delete(key));
+    arriving.set(key, file);
+  }
+  return file;
+}
+
 /**
  * Download the private payment engine before the wallet is asked for anything,
  * reporting files done of those that needed downloading. The SDK checks every
@@ -92,10 +104,9 @@ export function warmPrivateEngine(onProgress?: (done: number, total: number) => 
       baseUrl: SPP_BASE,
       fetch: async (input, init) => {
         onProgress?.(done, ++total);
-        const res = await fetch(input, init);
-        const body = await res.arrayBuffer();
+        const { status, body } = await engineFile(String(input), init);
         onProgress?.(++done, total);
-        return new Response(body, { status: res.status });
+        return new Response(body, { status });
       },
       importModule: async () => ({ default: async () => {} }),
       objectUrl: () => "blob:unused",
