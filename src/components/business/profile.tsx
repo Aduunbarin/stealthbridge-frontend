@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Check, Copy, ShieldAlert } from "lucide-react";
@@ -22,7 +23,7 @@ function Rename({ business, address, onDone }: { business: BusinessWorkspace; ad
     finally { setBusy(false); }
   }
   return (
-    <form className="grid gap-3" onSubmit={(e) => void submit(e)}>
+    <Form className="grid gap-3" onSubmit={(e) => void submit(e)}>
       <label className="sb-field">
         <span>Business name</span>
         <input className="sb-input" value={name} maxLength={120} autoComplete="organization" onChange={(e) => { setName(e.target.value); setError(""); }} />
@@ -32,7 +33,7 @@ function Rename({ business, address, onDone }: { business: BusinessWorkspace; ad
         <button type="submit" className="sb-btn sb-btn-primary" disabled={!valid || busy}>{busy ? "Saving…" : "Save name"}</button>
       </div>
       {error ? <p className="sb-field-error" role="alert">{error}</p> : null}
-    </form>
+    </Form>
   );
 }
 
@@ -59,14 +60,14 @@ function DeleteBusiness({ business, address }: { business: BusinessWorkspace; ad
           <p className="text-[15px] text-ink-2">Only possible while you are its only member. This can&apos;t be undone.</p>
         </div>
       </div>
-      <form className="grid gap-3" onSubmit={(e) => void submit(e)}>
+      <Form className="grid gap-3" onSubmit={(e) => void submit(e)}>
         <label className="sb-field">
           <span>Type the business name to confirm</span>
           <input className="sb-input" value={confirm} placeholder={business.name} autoComplete="off" onChange={(e) => setConfirm(e.target.value)} />
         </label>
         <div><button type="submit" className="sb-btn sb-btn-danger" disabled={confirm !== business.name || busy}>{busy ? "Deleting…" : "Delete business"}</button></div>
         {error ? <p className="sb-field-error" role="alert">{error}</p> : null}
-      </form>
+      </Form>
     </section>
   );
 }

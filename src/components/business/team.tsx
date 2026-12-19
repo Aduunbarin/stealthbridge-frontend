@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Check, Copy, Link2, RefreshCw, Trash2, UserPlus, UsersRound } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
@@ -124,7 +125,7 @@ function Invitations({ business, address, onChanged }: { business: BusinessWorks
         <h2 id="invite-title" className="sb-section-title">Invite teammates</h2>
         <p className="text-[15px] text-ink-2">Everyone joins as a viewer. Give them their real role here once they&apos;ve joined. Invitations expire after seven days.</p>
       </div>
-      <form className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start" onSubmit={(e: FormEvent) => {
+      <Form className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start" onSubmit={(e: FormEvent) => {
         e.preventDefault();
         if (invitee && invitee !== address) void run({ action: "create", organization_id: business.id, invited_account: invitee, role: "viewer" }, "Invitation sent. They'll see it after signing in with that Stellar account.");
       }}>
@@ -135,7 +136,7 @@ function Invitations({ business, address, onChanged }: { business: BusinessWorks
           <span id="invite-hint" className={toError ? "sb-field-error" : "sb-field-hint"}>{toError || "They accept it after signing in with this account."}</span>
         </label>
         <button type="submit" className="sb-btn sb-btn-primary md:mt-[30px]" disabled={busy || !invitee || invitee === address}><UserPlus size={15} aria-hidden /> Invite by address</button>
-      </form>
+      </Form>
 
       <div className="grid gap-3 border-t border-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

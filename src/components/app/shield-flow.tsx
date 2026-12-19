@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
 import { validAmountInput } from "@/lib/amount-input";
@@ -26,7 +27,7 @@ export function ShieldFlow({ address }: { address: string }) {
       <Stepper steps={["Amount", "Review"]} current={step} />
       <div key={step} className="sb-step-in">
       {step === 0 ? (
-        <form className="grid gap-6" noValidate onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!error) { setTouched(false); setStep(1); } }}>
+        <Form className="grid gap-6" noValidate onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!error) { setTouched(false); setStep(1); } }}>
           <AssetSelect value={asset} onChange={setAsset} />
           <div className="sb-field">
             <label id="shield-step" htmlFor="shield-amount" className="sb-label">How much test {asset} do you want to make private?</label>
@@ -34,7 +35,7 @@ export function ShieldFlow({ address }: { address: string }) {
             <p id="shield-hint" className={touched && error ? "sb-field-error" : "sb-field-hint"}>{touched && error ? error : passkey ? `From your passkey account's public ${asset} balance into the shielded pool. Up to ${DAILY_LIMIT_TEXT}.` : `From your public ${asset} balance into the shielded pool.`}</p>
           </div>
           <div className="flex justify-end"><button type="submit" className="sb-btn sb-btn-primary">Continue <ArrowRight size={16} aria-hidden /></button></div>
-        </form>
+        </Form>
       ) : (
         <div className="grid gap-5">
           <h2 id="shield-step" className="sb-h3">Review</h2>

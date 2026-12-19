@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -74,7 +75,7 @@ export function CreateBusiness() {
       <PageHeader title="Create a business" description="A workspace for your team: roles, invitations, API keys and webhooks. Private payouts come next." />
       <section className="sb-panel grid gap-5 md:!p-8" aria-labelledby="create-title">
         <h2 id="create-title" className="sb-sr-only">Business details</h2>
-        <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
+        <Form className="grid gap-4" onSubmit={(e) => void submit(e)}>
           <label className="sb-field">
             <span>Business name</span>
             <input className="sb-input" value={name} maxLength={120} autoComplete="organization" required onChange={(e) => { setName(e.target.value); setError(""); }} />
@@ -82,7 +83,7 @@ export function CreateBusiness() {
           </label>
           <div><button type="submit" className="sb-btn sb-btn-primary" disabled={busy || !validBusinessApplicationName(name.trim())}><Plus size={16} aria-hidden /> {busy ? "Creating…" : "Create business"}</button></div>
           {error ? <p className="sb-field-error" role="alert">{error}</p> : null}
-        </form>
+        </Form>
       </section>
       <InvitationsForYou />
     </div>

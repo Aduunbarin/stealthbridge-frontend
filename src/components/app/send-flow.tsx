@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Send } from "lucide-react";
 import { canonicalStellarAccountAddress } from "@/lib/stellar-address";
@@ -51,7 +52,7 @@ export function SendFlow({ address, initialTo = "" }: { address: string; initial
   return (
     <section className="sb-panel grid gap-7 md:!p-8" aria-labelledby="send-step">
       <Stepper steps={STEPS} current={step} />
-      <form className="grid gap-6" onSubmit={(e) => { e.preventDefault(); if (step < 2) next(); }} noValidate>
+      <Form className="grid gap-6" onSubmit={(e) => { e.preventDefault(); if (step < 2) next(); }} noValidate>
         <div key={step} className="sb-step-in">
         {step === 0 ? (
           <div className="sb-field">
@@ -113,7 +114,7 @@ export function SendFlow({ address, initialTo = "" }: { address: string; initial
             </button>
           )}
         </div>
-      </form>
+      </Form>
     </section>
   );
 }

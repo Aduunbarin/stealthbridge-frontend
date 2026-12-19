@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, RefreshCw, Trash2, UserPlus, UsersRound } from "lucide-react";
 import {
@@ -109,7 +110,7 @@ export function Recipients({ address }: { address: string }) {
           <h2 id="add-recipient-title">Add a recipient</h2>
           <p>Save someone you pay often. We check the address exists on Stellar; we can&apos;t confirm who owns it.</p>
         </div>
-        <form className="sb-recipient-form" onSubmit={submit}>
+        <Form className="sb-recipient-form" onSubmit={submit}>
           <label className="sb-field">
             <span>Name</span>
             <input className="sb-input" value={name} maxLength={48} autoComplete="off" placeholder="e.g. Mum, Landlord"
@@ -130,7 +131,7 @@ export function Recipients({ address }: { address: string }) {
             </button>
             {items.length >= MAX ? <span className="sb-subtle">You can save up to {MAX} recipients.</span> : null}
           </div>
-        </form>
+        </Form>
         {pendingMissing === to && to ? (
           <div className="sb-alert" data-tone="warning" role="alert" style={{ marginTop: 16 }}>
             <CircleAlert size={16} aria-hidden />
