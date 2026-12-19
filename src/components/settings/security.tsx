@@ -133,9 +133,9 @@ function PasskeyAccount({ address }: { address: string }) {
     if (!record) return;
     setBusy("replace"); setMessage(null);
     try {
-      await replacePasskey(record, walletSigner(address).signer);
+      setRecord(await replacePasskey(record, walletSigner(address).signer));
       setReplacing(false); setSaved(false); setPassphrase("");
-      setMessage({ tone: "success", text: "Your passkey was replaced on Stellar. The new passkey now approves adding funds; the old one no longer works. On another device, a replaced passkey can't open this account from the passkey alone yet: use this device, and keep your backup file." });
+      setMessage({ tone: "success", text: "Your passkey was replaced on Stellar. The new passkey now approves adding funds; the old one no longer works. On another device, open the account with the new passkey and your backup file." });
     } catch (err) {
       console.error("replace passkey failed", (err as { code?: string })?.code, (err as Error)?.message);
       reportClientError(err);
@@ -166,7 +166,7 @@ function PasskeyAccount({ address }: { address: string }) {
           </div>
           {replacing ? (
             <Form className="grid gap-4 rounded-xl border border-line p-4" onSubmit={(e) => void backup(e)} noValidate data-testid="replace-passkey">
-              <p className="m-0 text-[15px] text-ink-2">Use this if the passkey is lost or compromised. You create a new passkey here and your recovery wallet approves the change once. The old passkey stops working. Its private keys go with it, so save a backup first.</p>
+              <p className="m-0 text-[15px] text-ink-2">Use this if the passkey is lost or compromised. You create a new passkey here and your recovery wallet approves the change once. The old passkey stops working. Your private keys stay the same, but the new passkey can&apos;t recreate them, so save a backup first.</p>
               <div className="sb-field"><label htmlFor="replace-pass" className="sb-label">Passphrase for the backup file</label>
                 <input id="replace-pass" type="password" className="sb-input" autoComplete="new-password" value={passphrase} onChange={(e) => { setPassphrase(e.target.value); setSaved(false); }} />
                 <p className="sb-field-hint">At least 12 characters. Without it the file can&apos;t be opened.</p></div>

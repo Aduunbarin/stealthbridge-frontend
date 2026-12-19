@@ -7,7 +7,7 @@ import { ClosingCta, Faq, PageHero, SectionHead } from "@/components/site/parts"
 import { ambientLoop, gsap, heroIntro, playOnce, revealOnScroll, usePageMotion } from "@/lib/motion";
 import { GITHUB_ORG, NPM_PACKAGE_URL, REPOS, ROADMAP_URL, SDK_INSTALL } from "@/lib/site-links";
 
-/** Exports that exist in the published package (0.3.0). Checked against `npm pack @stealthbridge/sdk`. */
+/** Exports of the published package, checked against 0.4.0. */
 const HERO_SNIPPET = [
   'import { AssetAmount, canonicalStellarAccountAddress } from "@stealthbridge/sdk";',
   "",

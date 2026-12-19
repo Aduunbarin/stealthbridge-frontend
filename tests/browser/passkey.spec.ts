@@ -1,29 +1,32 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { createHash, sign, type KeyObject } from "node:crypto";
 import { signIn } from "./instruction-auth-helper";
+import { fakeStellar } from "./fake-stellar";
 
 /**
  * Passkey accounts in a real Chromium with its virtual WebAuthn authenticator
  * (CDP WebAuthn.addVirtualAuthenticator). The real SDK creates the passkey
  * (with and without the PRF extension), stores the account record and makes
- * the key backup. Two things are stand-ins on the local test server only:
- * the on-chain deployment / rotation / restore (no Testnet writes in tests)
- * and the private payments client (as in private-payments.spec.ts).
+ * the key backup. No Testnet writes: the deployment is a stand-in, restore and
+ * rotation run the SDK against a fake Stellar RPC (fake-stellar.ts), and the
+ * private payments client is a stand-in (as in private-payments.spec.ts).
  *
  * A browser accepts no RP ID of 127.0.0.1, so these tests run on `localhost`;
  * the app uses the SDK profile's RP ID everywhere else.
  */
 const BASE = "http://localhost:3199";
 
+let authenticatorId = "";
 async function authenticator(page: Page, prf: boolean): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+  ({ authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: prf },
-  });
+  }));
   return cdp;
 }
 
-/** Stand-ins: deployment/rotation/restore (no chain here) and the private client. */
+/** Stand-ins: the deployment (recorded on the fake chain when there is one) and the private client. */
 async function standIns(page: Page, o: { deployFails?: string } = {}) {
   await page.addInitScript(({ deployFails }) => {
     const w = window as unknown as Record<string, unknown> & { __calls: string[]; __cspViolations: string[] };
@@ -35,16 +38,16 @@ async function standIns(page: Page, o: { deployFails?: string } = {}) {
       async deploy(record: { address: string }) {
         w.__calls.push("deploy");
         if (deployFails) throw Object.assign(new Error(deployFails), { code: deployFails });
+        await (w.__chainAdd as ((r: unknown) => Promise<void>) | undefined)?.(record);
         return { address: record.address, txHash: "ab".repeat(32), ledger: 6_100_000 };
       },
-      async rotate() { w.__calls.push("rotate"); return "cd".repeat(32); },
     };
     const receipts: unknown[] = [];
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     let account = "";
     w.__stealthbridgePrivateClient = {
       network: "testnet",
-      async connectPasskey(a: { address: string }) { account = a.address; w.__calls.push(`connectPasskey:${a.address}`); return { walletId: "passkey", walletName: "Passkey account", address: a.address, signMessage: false, signAuthEntry: true, keySource: "passkey-prf", hardware: false }; },
+      async connectPasskey(a: { address: string; record: { rotated?: boolean } }) { account = a.address; w.__calls.push(`connectPasskey:${a.address}`); if (a.record.rotated) w.__calls.push("rotated"); return { walletId: "passkey", walletName: "Passkey account", address: a.address, signMessage: false, signAuthEntry: true, keySource: "passkey-prf", hardware: false }; },
       async connectSigner() { w.__calls.push("connectSigner"); throw Error("a passkey session must not use the wallet"); },
       async sync() { return { syncedThroughLedger: 6_100_000, newReceipts: 0 }; },
       async balances() { return { public: [{ asset: "EURC", amount: "25" }, { asset: "USDC", amount: "0" }], private: [{ asset: "EURC", amount: "5" }], syncedThroughLedger: 6_100_000 }; },
@@ -87,6 +90,8 @@ async function finishDeploy(page: Page) {
   await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
 }
 
+const PASS = "a long passphrase 123";
+
 async function backupStep(page: Page) {
   await expect(page.getByTestId("backup-why")).toBeVisible();
   const dl = page.waitForEvent("download");
@@ -95,6 +100,7 @@ async function backupStep(page: Page) {
   const file = await dl;
   expect(file.suggestedFilename()).toMatch(/^stealthbridge-keys-.*\.json$/);
   await page.getByRole("button", { name: "Continue" }).click();
+  return file.path();
 }
 
 /** A finished passkey account on `localhost`, ready to use in passkey mode. */
@@ -105,6 +111,44 @@ async function accountReady(page: Page, prf: boolean) {
   await createPasskey(page);
   if (!prf) await backupStep(page);
   await finishDeploy(page);
+}
+
+/**
+ * A finished account on the fake chain, whose recovery wallet can sign.
+ * Returns the chain, the authenticator and the backup file (without PRF).
+ */
+async function accountOnChain(page: Page, prf: boolean) {
+  const chain = await fakeStellar(page);
+  await page.exposeFunction("__chainAdd", (r: Parameters<typeof chain.add>[0]) => chain.add(r));
+  const cdp = await authenticator(page, prf);
+  await standIns(page);
+  let key!: KeyObject;
+  const guardian = await signIn(page, BASE, (k) => { key = k; });
+  await page.exposeFunction("__walletSign", (entry: string) => sign(null, createHash("sha256").update(Buffer.from(entry, "base64")).digest(), key).toString("base64"));
+  await page.addInitScript((address) => {
+    const w = window as unknown as Record<string, unknown> & { __walletSign: (e: string) => Promise<string> };
+    w.__stealthbridgeTestSigner = { address, signAuthEntry: (e: string) => w.__walletSign(e), signTransaction: async (x: string) => x, signMessage: async () => { throw Error("not used"); } };
+  }, guardian);
+  await createPasskey(page);
+  const backup = prf ? null : await backupStep(page);
+  await finishDeploy(page);
+  const account = [...chain.accounts.keys()][0]!;
+  return { chain, cdp, guardian, account, backup };
+}
+
+/** The same passkeys on a browser that has none of this app's data (the session stays signed in). */
+async function newDevice(page: Page, cdp: CDPSession) {
+  await page.goto("about:blank");
+  await cdp.send("Storage.clearDataForOrigin", { origin: BASE, storageTypes: "indexeddb,local_storage,cache_storage" });
+  await page.goto(`${BASE}/app/passkey/new`);
+  await page.getByRole("button", { name: "I already have a passkey account" }).click();
+}
+
+async function openWithBackup(page: Page, file: string, passphrase = PASS) {
+  const form = page.getByTestId("restore-with-backup");
+  await form.getByLabel("Backup file").setInputFiles(file);
+  await form.getByLabel("Passphrase").fill(passphrase);
+  await form.getByRole("button", { name: "Open my account" }).click();
 }
 
 test.describe("account relay route (session, origin, body limits)", () => {
@@ -289,8 +333,9 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page.getByRole("button", { name: "Turn on private receiving" })).toHaveCount(0);
   });
 
-  test("Settings: recovery replaces the passkey only after a key backup, and the wallet approves it", async ({ page }) => {
-    await accountReady(page, true);
+  test("Settings: recovery replaces the passkey only after a key backup; the new passkey opens the account on another device", async ({ page }) => {
+    const { chain, cdp, account } = await accountOnChain(page, true);
+    const before = Buffer.from(chain.accounts.get(account)!.keyData);
     await page.goto(`${BASE}/app/settings/security`);
     const section = page.locator("#passkey").last();
     await expect(section).toContainText("Only add funds to your private balance, up to 100 EURC and 100 USDC a day");
@@ -298,13 +343,32 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     const replace = section.getByRole("button", { name: "Create a new passkey and replace" });
     await expect(replace).toBeDisabled();
     const dl = page.waitForEvent("download");
-    await section.getByLabel("Passphrase for the backup file").fill("a long passphrase 123");
+    await section.getByLabel("Passphrase for the backup file").fill(PASS);
     await section.getByRole("button", { name: /Encrypt and download/ }).click();
-    await dl;
+    const backup = await (await dl).path();
     await expect(replace).toBeEnabled();
     await replace.click();
     await expect(section.getByRole("status")).toContainText("Your passkey was replaced on Stellar");
-    expect(await calls(page)).toContain("rotate");
+    await expect(section).toContainText("Kept on this device only. Keep your backup file.");
+    const after = Buffer.from(chain.accounts.get(account)!.keyData);
+    expect(after.equals(before)).toBe(false);
+
+    // This device goes on with the new passkey, as the same account.
+    await page.goto(`${BASE}/app`);
+    await page.getByRole("button", { name: "Open private balance" }).first().click();
+    await expect(page.getByTestId("private-balances")).toBeVisible();
+    expect(await calls(page)).toEqual([`connectPasskey:${account}`, "rotated"]);
+
+    // Another device, with only the new passkey: it names the account, and the keys come from the backup.
+    await cdp.send("WebAuthn.removeCredential", { authenticatorId, credentialId: before.subarray(65).toString("base64") });
+    await newDevice(page, cdp);
+    await expect(page.getByRole("alert").filter({ hasText: "can't recreate your private keys on this device" })).toBeVisible();
+    await openWithBackup(page, backup, "not the passphrase");
+    await expect(page.getByRole("alert").filter({ hasText: "Wrong passphrase, or the backup file is damaged." })).toBeVisible();
+    await openWithBackup(page, backup);
+    await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+    await page.getByText("Details", { exact: true }).click();
+    await expect(page.getByText(account)).toBeVisible();
   });
 
   test("Settings: without an account on this device it points to creating or opening one", async ({ page }) => {
@@ -314,25 +378,57 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page.locator("#passkey").last().getByRole("link", { name: /Create or open a passkey account/ })).toHaveAttribute("href", "/app/passkey/new");
   });
 
-  test("a new device restores the account with its passkey; another wallet's account is refused", async ({ page }) => {
-    await authenticator(page, true);
-    await standIns(page);
-    let guardian = "";
-    await signIn(page, BASE).then((a) => { guardian = a; });
-    const restore = (g: string) => page.addInitScript(({ g }) => {
-      (window as unknown as { __stealthbridgePasskey: { restore: () => Promise<unknown> } }).__stealthbridgePasskey.restore = async () => ({
-        guardian: g, address: "C" + "A".repeat(55),
-        record: { version: 1, address: "C" + "A".repeat(55), guardian: g, keySource: "passkey-prf" },
-      });
-    }, { g });
-    await restore("G" + "B".repeat(55));
-    await page.goto(`${BASE}/app/passkey/new`);
-    await page.getByRole("button", { name: "I already have a passkey account" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "doesn't match the account" })).toBeVisible();
-    expect(guardian).toMatch(/^G/);
-    await restore(guardian);
-    await page.goto(`${BASE}/app/passkey/new`);
-    await page.getByRole("button", { name: "I already have a passkey account" }).click();
+  test("a new device: a passkey that gives the keys needs no backup; another wallet's account is refused", async ({ page }) => {
+    const { cdp, account } = await accountOnChain(page, true);
+    await newDevice(page, cdp);
     await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+    await page.getByText("Details", { exact: true }).click();
+    await expect(page.getByText(account)).toBeVisible();
+    await signIn(page, BASE);
+    await newDevice(page, cdp);
+    await expect(page.getByRole("alert").filter({ hasText: "doesn't match the account" })).toBeVisible();
+  });
+
+  test("a new device without PRF opens the account with the backup file", async ({ page }) => {
+    const { cdp, account, backup } = await accountOnChain(page, false);
+    await newDevice(page, cdp);
+    await expect(page.getByRole("alert").filter({ hasText: "Open the account with your backup file instead" })).toBeVisible();
+    await page.getByRole("button", { name: "Open my account" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Choose your backup file." })).toBeVisible();
+    await openWithBackup(page, backup!);
+    await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+    await page.getByText("Details", { exact: true }).click();
+    await expect(page.getByText(account)).toBeVisible();
+    expect(await cspViolations(page)).toEqual([]);
+  });
+
+  test("a passkey whose account isn't on Stellar asks for the account's address", async ({ page }) => {
+    const { chain, cdp, account, backup } = await accountOnChain(page, false);
+    const held = chain.accounts.get(account)!;
+    chain.accounts.delete(account);
+    await newDevice(page, cdp);
+    await expect(page.getByRole("alert").filter({ hasText: "couldn't find an account for this passkey" })).toBeVisible();
+    await openWithBackup(page, backup!);
+    await expect(page.getByRole("alert").filter({ hasText: "Enter the account's address" })).toBeVisible();
+    chain.accounts.set(account, held);
+    await page.getByLabel("Account address").fill(account);
+    await page.getByRole("button", { name: "Open my account" }).click();
+    await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+  });
+
+  test("a passkey replaced in an older version of the app keeps working", async ({ page }) => {
+    const { chain, account } = await accountOnChain(page, true);
+    // What the app stored by itself before SDK 0.4.0, and the account holding that passkey.
+    const point = "04" + "11".repeat(64), credentialId = Buffer.alloc(32, 7).toString("base64url");
+    chain.add({ address: account, guardian: chain.accounts.get(account)!.guardian, publicKey: point, credentialId });
+    const key = `sb:passkey-rotated:${account}`;
+    await page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [key, JSON.stringify({ credentialId, publicKey: point })]);
+    for (let visit = 0; visit < 2; visit++) {
+      await page.goto(`${BASE}/app`);
+      await page.getByRole("button", { name: "Open private balance" }).first().click();
+      await expect(page.getByTestId("private-balances")).toBeVisible();
+      expect(await calls(page)).toEqual([`connectPasskey:${account}`, "rotated"]);
+      expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+    }
   });
 });

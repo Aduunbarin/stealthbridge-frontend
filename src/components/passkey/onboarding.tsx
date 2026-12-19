@@ -14,6 +14,8 @@ import {
 import { walletSigner } from "@/lib/stellar-wallets";
 import { reportClientError } from "@/lib/error-report";
 
+const ACCOUNT_ADDRESS = /^C[A-Z2-7]{55}$/;
+
 type Step = "loading" | "start" | "backup" | "deploy" | "done";
 type Busy = "" | "create" | "restore" | "backup" | "deploy";
 
@@ -34,6 +36,10 @@ export function PasskeyOnboarding({ address }: { address: string }) {
   const [error, setError] = useState<{ text: string; unavailable: boolean } | null>(null);
   const [passphrase, setPassphrase] = useState("");
   const [saved, setSaved] = useState(false);
+  /** Opening an existing account needs the backup file, and for some passkeys the account's address. */
+  const [needs, setNeeds] = useState<null | "backup" | "address">(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [account, setAccount] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -61,14 +67,24 @@ export function PasskeyOnboarding({ address }: { address: string }) {
     } catch (e) { fail(e); } finally { setBusy(""); }
   }
 
-  async function restore() {
-    setBusy("restore"); setError(null);
+  async function restore(e?: FormEvent) {
+    e?.preventDefault();
+    setError(null);
+    if (needs && !file) { setError({ text: "Choose your backup file.", unavailable: false }); return; }
+    if (needs === "address" && !ACCOUNT_ADDRESS.test(account)) { setError({ text: "Enter the account's address (C…). It's under Details on the device where you created it.", unavailable: false }); return; }
+    setBusy("restore");
     try {
-      const r = await restoreAccount(address);
+      const r = await restoreAccount(address, needs && file ? { backup: { file, passphrase }, ...(needs === "address" ? { account } : {}) } : {});
       setRecord(r);
+      setPassphrase(""); setFile(null);
       setAccountMode(address, "passkey");
       setStep("done");
-    } catch (e) { fail(e, "restore"); } finally { setBusy(""); }
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === "ACCOUNT_NOT_FOUND") setNeeds("address");
+      else if (code === "KEYS_MISSING") setNeeds((n) => n ?? "backup");
+      fail(err, "restore");
+    } finally { setBusy(""); }
   }
 
   async function backup(e: FormEvent) {
@@ -115,6 +131,24 @@ export function PasskeyOnboarding({ address }: { address: string }) {
                 {error.unavailable ? <div><Link href="/app" className="sb-btn sb-btn-secondary">Use my Stellar wallet instead</Link></div> : null}
               </div>
             ) : null}
+            {needs ? (
+              <Form className="grid gap-4 rounded-xl border border-line p-4" onSubmit={(e) => void restore(e)} noValidate data-testid="restore-with-backup">
+                <h3 className="sb-label m-0">Open your account with a backup file</h3>
+                {needs === "address" ? (
+                  <div className="sb-field"><label htmlFor="restore-account" className="sb-label">Account address</label>
+                    <input id="restore-account" className="sb-input sb-mono" autoComplete="off" spellCheck={false} placeholder="C…" value={account} onChange={(e) => setAccount(e.target.value.trim())} /></div>
+                ) : null}
+                <div className="sb-field"><label htmlFor="restore-file" className="sb-label">Backup file</label>
+                  <input id="restore-file" type="file" accept="application/json,.json" className="sb-input" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+                <div className="sb-field"><label htmlFor="restore-pass" className="sb-label">Passphrase</label>
+                  <input id="restore-pass" type="password" className="sb-input" autoComplete="current-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} />
+                  <p className="sb-field-hint">The passphrase you chose when you made the backup. The file is opened on this device and never uploaded.</p></div>
+                <div className="flex flex-wrap gap-3">
+                  <button type="submit" className="sb-btn sb-btn-primary" disabled={busy !== ""} aria-busy={busy === "restore"}>{busy === "restore" ? "Opening…" : "Open my account"}</button>
+                  <button type="button" className="sb-btn sb-btn-ghost" disabled={busy !== ""} onClick={() => { setNeeds(null); setError(null); setPassphrase(""); setFile(null); }}>Cancel</button>
+                </div>
+              </Form>
+            ) : (
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className="sb-btn sb-btn-primary" disabled={busy !== ""} aria-busy={busy === "create"} onClick={() => void create()}>
                 {busy === "create" ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Waiting for your passkey…</> : <><KeyRound size={16} aria-hidden /> Create a passkey</>}
@@ -123,6 +157,7 @@ export function PasskeyOnboarding({ address }: { address: string }) {
                 {busy === "restore" ? "Waiting for your passkey…" : "I already have a passkey account"}
               </button>
             </div>
+            )}
           </>
         ) : null}
 

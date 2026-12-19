@@ -9,9 +9,7 @@ export const NPM_PACKAGE_URL = "https://www.npmjs.com/package/@stealthbridge/sdk
 export const SECURITY_REPORT_URL = "https://github.com/stealthbridge-labs/stealthbridge-frontend/security/advisories/new";
 
 /**
- * The SDK install command shown to developers. Only `latest` (0.3.0) is
- * published today; switch to `@stealthbridge/sdk@next` once the private
- * payments prerelease is on the `next` dist-tag.
+ * The SDK install command shown to developers (the stable release).
  */
 export const SDK_INSTALL = "npm i @stealthbridge/sdk";
 

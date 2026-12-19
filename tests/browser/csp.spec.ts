@@ -1,4 +1,5 @@
 import {expect,test,type Page} from "@playwright/test";
+import {createHash,sign,type KeyObject} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {signIn} from "./instruction-auth-helper";
 
@@ -150,5 +151,29 @@ test("the pinned upstream client runs under the policy on /app: WebAssembly, sto
  // Document-Isolation-Policy makes /app isolated in Chromium, so the threaded prover starts too.
  expect(result.isolated).toBe(true);
  expect(result.info.mode).toBe("threaded");
+ expect(await violations()).toEqual([]);
+});
+
+test("Unlock starts the real client from checked copies in memory, with no policy violation",async({page})=>{
+ test.setTimeout(90_000);
+ // Stellar stays out of it: this checks that the client starts, not that it syncs.
+ await page.route("https://*.stellar.org/**",(r)=>r.abort());
+ const violations=await watchViolations(page);
+ let key!:KeyObject;
+ const address=await signIn(page,"",(k)=>{key=k;});
+ await page.exposeFunction("__walletSign",(m:string)=>sign(null,createHash("sha256").update("Stellar Signed Message:\n"+m).digest(),key).toString("base64"));
+ await page.addInitScript((address)=>{
+  const w=window as unknown as Record<string,unknown>&{__walletSign:(m:string)=>Promise<string>};
+  w.__stealthbridgeTestSigner={address,signMessage:(m:string)=>w.__walletSign(m),signTransaction:async()=>{throw Error("not used");},signAuthEntry:async()=>{throw Error("not used");}};
+ },address);
+ const fromServer:string[]=[];
+ page.on("worker",(w)=>{if(!w.url().startsWith("blob:"))fromServer.push(w.url());});
+ await page.goto("/app");
+ const worker=page.waitForEvent("worker",{predicate:(w)=>w.url().startsWith("blob:"),timeout:60_000});
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await worker;
+ // With Stellar unreachable, the app says so once the client has started.
+ await expect(page.getByText(/Stellar Testnet didn't answer|Something went wrong/).first()).toBeVisible({timeout:60_000});
+ expect(fromServer).toEqual([]);
  expect(await violations()).toEqual([]);
 });

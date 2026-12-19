@@ -3,8 +3,8 @@
  * Testnet, signing with the wallet the user signed in with.
  *
  * - The pinned Stellar Private Payments client (stellar-private-payments
- *   0.5.0) is served from /spp/ (scripts/spp-assets.mjs) and loaded unbundled,
- *   so its WebAssembly and workers resolve next to it.
+ *   0.5.0) is served from /spp/ (scripts/spp-assets.mjs). The SDK checks every
+ *   file of it against its pinned hashes before anything runs.
  * - Pools: upstream's EURC pool and StealthBridge's USDC pool (TESTNET_POOLS),
  *   in upstream's deployment manifest at the pinned commit plus our pool.
  * - Shielded keys, notes and receipts stay in this browser (IndexedDB); the
@@ -71,38 +71,35 @@ export function appDeployment(sdk: Pick<Sdk, "withStealthBridgePools" | "TESTNET
   return { ...withOurs, pools: withOurs.pools.filter((p) => wanted.has(p.poolContractId)) };
 }
 
-/**
- * The upstream files the client and its storage worker load when private
- * payments start. Upstream gives the storage worker a fixed 15 s to start
- * (download included), and on a slow connection its 1.2 MB WASM alone took
- * 16 s (owner report 2026-12-15: "Something went wrong" on Unlock). Fetching
- * them into the HTTP cache first, with visible progress, lets the worker start
- * from the cache. Same URLs, same origin, so the worker's requests hit the
- * cache (the files are served with Cache-Control: public, max-age=86400).
- */
-export const ENGINE_FILES = [
-  "js/index.js",
-  "dist/stellar_private_payments_web.js",
-  "dist/stellar_private_payments_web_bg.wasm",
-  "dist/workers/storage-worker.js",
-  "dist/workers/storage-worker-module.js",
-  "dist/workers/storage-worker-module_bg.wasm",
-] as const;
-
 let warmPromise: Promise<void> | null = null;
 
-/** Download the engine files into the browser cache, reporting files done. Retries on the next call if one fails. */
+/**
+ * Download the private payment engine before the wallet is asked for anything,
+ * reporting files done of those that needed downloading. The SDK checks every
+ * file against the hashes pinned in it (ARTIFACT_MISMATCH otherwise) and keeps
+ * the checked copies in this browser, so a later visit downloads nothing. The
+ * client then starts its workers from those copies: on a slow connection
+ * upstream's fixed 15 s worker start otherwise runs out while downloading
+ * (owner report 2026-12-15). Nothing is run here. Retries on the next call if
+ * it fails.
+ */
 export function warmPrivateEngine(onProgress?: (done: number, total: number) => void): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   warmPromise ??= (async () => {
-    let done = 0;
-    onProgress?.(0, ENGINE_FILES.length);
-    await Promise.all(ENGINE_FILES.map(async (f) => {
-      const res = await fetch(`${SPP_BASE}${f}`, { cache: "force-cache" });
-      if (!res.ok) throw Object.assign(new Error(`engine file ${f}: HTTP ${res.status}`), { code: "NETWORK" });
-      await res.arrayBuffer();
-      onProgress?.(++done, ENGINE_FILES.length);
-    }));
+    const { loadVerifiedUpstream } = await import("@stealthbridge/sdk/private");
+    let done = 0, total = 0;
+    await loadVerifiedUpstream({
+      baseUrl: SPP_BASE,
+      fetch: async (input, init) => {
+        onProgress?.(done, ++total);
+        const res = await fetch(input, init);
+        const body = await res.arrayBuffer();
+        onProgress?.(++done, total);
+        return new Response(body, { status: res.status });
+      },
+      importModule: async () => ({ default: async () => {} }),
+      objectUrl: () => "blob:unused",
+    });
   })();
   warmPromise.catch(() => { warmPromise = null; });
   return warmPromise;
@@ -116,8 +113,6 @@ export function privateClient(): Promise<AppPrivateClient> {
   if (localTestHost() && window.__stealthbridgePrivateClient) return Promise.resolve(window.__stealthbridgePrivateClient);
   clientPromise ??= (async () => {
     const sdk = await import("@stealthbridge/sdk/private");
-    const circuitLock = await (await fetch(`${SPP_BASE}dist/circuits/circuits.json`)).json() as Record<string, unknown>;
-    const upstreamUrl = `${SPP_BASE}js/index.js`;
     const prev = PREVIOUS_DEPLOYMENT?.config;
     const previousDeployment = prev ? {
       ...prev,
@@ -133,14 +128,13 @@ export function privateClient(): Promise<AppPrivateClient> {
       networkPassphrase: TESTNET_PASSPHRASE,
       deployment: appDeployment(sdk),
       pools: { EURC: sdk.TESTNET_POOLS.EURC, USDC: sdk.TESTNET_POOLS.USDC },
-      circuitsBaseUrl: new URL(`${SPP_BASE}dist/circuits/`, location.href).href,
-      circuitLock,
+      // Every file of the upstream client is checked against the SDK's pinned hashes before it runs.
+      upstreamBaseUrl: SPP_BASE,
       ...(BOOTNODE_URL ? { bootnodeUrl: BOOTNODE_URL } : {}),
       relayUrl: RELAY_URL,
       accountRelayUrl: ACCOUNT_RELAY_URL,
       ...(CURRENT_STORAGE_DIRECTORY ? { storageDirectory: CURRENT_STORAGE_DIRECTORY } : {}),
       ...(previousDeployment ? { previousDeployment } : {}),
-      loadUpstream: () => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ upstreamUrl),
     });
   })();
   clientPromise.catch(() => { clientPromise = null; });
@@ -166,6 +160,8 @@ export function privateErrorMessage(e: unknown): string {
     case "RELAY_RATE_LIMITED": return "The relay that hides your address is busy or at its limit. Nothing was sent. Try again later.";
     case "HISTORY_MISMATCH": return "The payment history this device received doesn't match what the private pool published on Stellar, so we've paused your private balance and payments here. Nothing was sent, and your funds in the pool are unaffected. Try again later.";
     case "HISTORY_UNAVAILABLE": return "This device needs older payment history to catch up, and the history service isn't available right now. Nothing was sent. Try again later.";
+    case "ARTIFACT_MISMATCH": return "The private payment engine this page received isn't the version we checked, so it wasn't started. Nothing was signed or sent. Reload the page. If this happens again, don't pay from this device or network for now.";
+    case "POOL_CODE_MISMATCH": return "The private pool on Stellar isn't running the version we checked, so private payments are stopped here. Nothing was sent. Try again later.";
     case "PASSKEY_UNAVAILABLE": return "Your passkey couldn't be used here. This browser or device may not support passkeys, or the passkey didn't confirm it was you. Nothing was sent. You can use a Stellar wallet instead.";
     case "PASSKEY_REJECTED": return "The passkey prompt was closed or declined. Nothing was sent. Try again when you're ready.";
     case "BACKUP_REQUIRED": return "Save the encrypted backup of your private keys first. Without it, losing this device would lose your private balance.";
