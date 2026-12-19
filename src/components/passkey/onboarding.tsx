@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -133,7 +134,7 @@ export function PasskeyOnboarding({ address }: { address: string }) {
                 ? "This device or passkey can't recreate your private keys later, so they are kept on this device only. If you lose this device without a backup, your private balance is lost. Save the encrypted backup file now; we won't create the account until you have."
                 : "Your private keys come from your passkey. A backup is extra insurance in case the passkey is lost."}
             </p>
-            <form className="grid gap-4" onSubmit={(e) => void backup(e)} noValidate>
+            <Form className="grid gap-4" onSubmit={(e) => void backup(e)} noValidate>
               <div className="sb-field">
                 <label htmlFor="passkey-backup-pass" className="sb-label">Passphrase for the backup file</label>
                 <input id="passkey-backup-pass" type="password" className="sb-input" autoComplete="new-password" value={passphrase} onChange={(e) => { setPassphrase(e.target.value); setSaved(false); }} aria-describedby="passkey-backup-hint" />
@@ -145,7 +146,7 @@ export function PasskeyOnboarding({ address }: { address: string }) {
                 <button type="submit" className="sb-btn sb-btn-secondary" disabled={busy !== ""}><Download size={16} aria-hidden /> {saved ? "Download again" : "Encrypt and download"}</button>
                 <button type="button" className="sb-btn sb-btn-primary" disabled={!saved || busy !== ""} onClick={() => { setError(null); setStep("deploy"); }}>Continue</button>
               </div>
-            </form>
+            </Form>
           </>
         ) : null}
 
