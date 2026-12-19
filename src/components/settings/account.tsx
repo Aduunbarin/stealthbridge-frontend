@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, Copy, LogOut, Pencil, Wallet } from "lucide-react";
@@ -44,7 +45,7 @@ function DisplayName({ address }: { address: string }) {
   if (load.state === "error") return <ErrorState title="Your profile couldn't be loaded." onRetry={() => { setLoad({ state: "loading" }); setRevision((n) => n + 1); }}>Nothing was changed.</ErrorState>;
   const saved = load.saved?.display_name ?? "";
   return editing || !saved ? (
-    <form className="grid gap-3" onSubmit={(e) => void submit(e)}>
+    <Form className="grid gap-3" onSubmit={(e) => void submit(e)}>
       <label className="sb-field">
         <span>Display name</span>
         <input className="sb-input" value={name} maxLength={80} autoComplete="nickname" onChange={(e) => { setName(e.target.value); setDone(false); }} />
@@ -55,7 +56,7 @@ function DisplayName({ address }: { address: string }) {
         {saved ? <button type="button" className="sb-btn sb-btn-ghost" onClick={() => { setEditing(false); setName(saved); setError(""); }}>Cancel</button> : null}
       </div>
       {error ? <p className="sb-field-error" role="alert">{error}</p> : null}
-    </form>
+    </Form>
   ) : (
     <div className="grid gap-1">
       <span className="text-[14px] text-ink-2">Display name</span>

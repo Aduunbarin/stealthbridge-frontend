@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Download, Fingerprint, Trash2, Upload, Wallet } from "lucide-react";
@@ -81,7 +82,7 @@ function Keys() {
             <button type="button" className="sb-btn sb-btn-danger sb-btn-wrap" disabled={busy} onClick={() => { setMessage(null); setMode("forget"); }}><Trash2 size={16} aria-hidden /> Remove private keys from this device</button>
           </div>
           {mode === "backup" || mode === "restore" ? (
-            <form className="grid gap-4" onSubmit={(e) => void act(e)}>
+            <Form className="grid gap-4" onSubmit={(e) => void act(e)}>
               {mode === "restore" ? (
                 <div className="sb-field"><label htmlFor="backup-file" className="sb-label">Backup file</label>
                   <input id="backup-file" type="file" accept="application/json,.json" className="sb-input" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
@@ -91,7 +92,7 @@ function Keys() {
                 <p className="sb-field-hint">{mode === "backup" ? "At least 12 characters. Without it the file can't be opened, by you or anyone else." : "The passphrase you chose when you made the backup."}</p></div>
               <div className="flex gap-3"><button type="submit" className="sb-btn sb-btn-primary" disabled={busy}>{mode === "backup" ? "Encrypt and download" : "Restore"}</button>
                 <button type="button" className="sb-btn sb-btn-ghost" onClick={() => setMode("idle")}>Cancel</button></div>
-            </form>
+            </Form>
           ) : mode === "forget" ? (
             <div className="sb-alert grid gap-3" data-tone="danger" role="alertdialog" aria-label="Remove private keys">
               <span>Remove your private keys, notes and receipts from this device? Without a backup you lose access to private funds that only this device can open.</span>
@@ -164,7 +165,7 @@ function PasskeyAccount({ address }: { address: string }) {
             <button type="button" className="sb-btn sb-btn-ghost" disabled={busy !== ""} onClick={() => { setMessage(null); setReplacing((v) => !v); }}>Replace the passkey with my recovery wallet</button>
           </div>
           {replacing ? (
-            <form className="grid gap-4 rounded-xl border border-line p-4" onSubmit={(e) => void backup(e)} noValidate data-testid="replace-passkey">
+            <Form className="grid gap-4 rounded-xl border border-line p-4" onSubmit={(e) => void backup(e)} noValidate data-testid="replace-passkey">
               <p className="m-0 text-[15px] text-ink-2">Use this if the passkey is lost or compromised. You create a new passkey here and your recovery wallet approves the change once. The old passkey stops working. Its private keys go with it, so save a backup first.</p>
               <div className="sb-field"><label htmlFor="replace-pass" className="sb-label">Passphrase for the backup file</label>
                 <input id="replace-pass" type="password" className="sb-input" autoComplete="new-password" value={passphrase} onChange={(e) => { setPassphrase(e.target.value); setSaved(false); }} />
@@ -174,7 +175,7 @@ function PasskeyAccount({ address }: { address: string }) {
                 <button type="button" className="sb-btn sb-btn-primary" disabled={!saved || busy !== ""} aria-busy={busy === "replace"} onClick={() => void replace()}>{busy === "replace" ? "Approve in your wallet…" : "Create a new passkey and replace"}</button>
                 <button type="button" className="sb-btn sb-btn-ghost" disabled={busy === "replace"} onClick={() => setReplacing(false)}>Cancel</button>
               </div>
-            </form>
+            </Form>
           ) : null}
         </>
       )}

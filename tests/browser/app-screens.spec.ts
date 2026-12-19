@@ -274,3 +274,18 @@ test("on a wide screen, app pages sit centred in the main area, not against the 
   expect(Math.abs(left-right),`${path}: left ${left}, right ${right}`).toBeLessThan(80);
  }
 });
+
+test("a form on a slow connection waits for the page, then keeps what is typed",async({page})=>{
+ await signIn(page);
+ await page.route(/\/_next\/static\/.*\.js/,async(r)=>{await new Promise((f)=>setTimeout(f,1500));await r.continue();});
+ const loads:string[]=[];
+ page.on("request",(r)=>{if(r.isNavigationRequest())loads.push(r.url());});
+ await page.goto("/app/send",{waitUntil:"commit"});
+ const to=page.getByRole("textbox",{name:"Who are you paying?"});
+ await expect(to).toBeDisabled();
+ // fill and click wait until the field and button can be used.
+ await to.fill("GAAACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7JZX");
+ await page.getByRole("button",{name:"Continue"}).click();
+ await expect(page.getByRole("textbox",{name:"How much?"})).toBeVisible();
+ expect(loads).toHaveLength(1);
+});

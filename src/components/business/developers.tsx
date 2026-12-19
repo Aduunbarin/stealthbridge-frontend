@@ -1,4 +1,5 @@
 "use client";
+import { Form } from "@/components/ui/form";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, Copy, KeyRound, Plus, RefreshCw, Send, Trash2, Webhook as WebhookIcon } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
@@ -84,13 +85,13 @@ function ApiKeys({ org }: { org: string }) {
         <button type="button" className="sb-btn sb-btn-ghost sb-btn-sm" onClick={refresh} disabled={load.state === "loading"}><RefreshCw size={14} aria-hidden /> Refresh</button>
       </div>
       {secret ? <OnceSecret label="API key" value={secret} onDone={() => setSecret(null)} /> : null}
-      <form className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start" onSubmit={(e) => void create(e)}>
+      <Form className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start" onSubmit={(e) => void create(e)}>
         <label className="sb-field">
           <span>Key name</span>
           <input className="sb-input" value={label} maxLength={48} placeholder="e.g. Payroll system" autoComplete="off" onChange={(e) => setLabel(e.target.value)} />
         </label>
         <button type="submit" className="sb-btn sb-btn-primary md:mt-[30px]" disabled={!labelOk || busy}><Plus size={15} aria-hidden /> Create key</button>
-      </form>
+      </Form>
       {error ? <p className="sb-alert" data-tone="danger" role="alert">{error}</p> : null}
       {load.state === "loading" ? <div role="status" aria-label="Loading API keys"><span className="sb-skeleton block h-12" /></div> : null}
       {load.state === "error" ? <ErrorState title="API keys couldn't be loaded." onRetry={refresh}>{load.message}</ErrorState> : null}
@@ -197,7 +198,7 @@ function Webhooks({ org }: { org: string }) {
         <button type="button" className="sb-btn sb-btn-ghost sb-btn-sm" onClick={refresh} disabled={load.state === "loading"}><RefreshCw size={14} aria-hidden /> Refresh</button>
       </div>
       {secret ? <OnceSecret label="signing secret" value={secret} onDone={() => setSecret(null)} /> : null}
-      <form className="grid gap-4" onSubmit={(e) => void add(e)}>
+      <Form className="grid gap-4" onSubmit={(e) => void add(e)}>
         <label className="sb-field">
           <span>Endpoint URL</span>
           <input className="sb-input sb-mono" value={url} inputMode="url" placeholder="https://example.com/stealthbridge" maxLength={256} autoComplete="off" spellCheck={false}
@@ -216,7 +217,7 @@ function Webhooks({ org }: { org: string }) {
           </div>
         </fieldset>
         <div><button type="submit" className="sb-btn sb-btn-primary" disabled={!url || !!urlError || busy || events.length === 0}><Plus size={15} aria-hidden /> Add endpoint</button></div>
-      </form>
+      </Form>
       {error ? <p className="sb-alert" data-tone="danger" role="alert">{error}</p> : null}
       {notice ? <p className="sb-alert" data-tone="success" role="status">{notice}</p> : null}
       {load.state === "loading" ? <div role="status" aria-label="Loading webhooks"><span className="sb-skeleton block h-12" /></div> : null}
