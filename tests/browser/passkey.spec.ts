@@ -1,3 +1,4 @@
+import { RELAY_NOTE } from "../../src/lib/relay-note";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { createHash, sign, type KeyObject } from "node:crypto";
 import { signIn } from "./instruction-auth-helper";
@@ -294,6 +295,7 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await page.getByRole("button", { name: "Open private balance" }).click();
     await expect(page.getByRole("button", { name: "Approve with your passkey" })).toBeEnabled();
     await expect(page.getByTestId("passkey-limit")).toContainText("up to 100 EURC and 100 USDC a day");
+    await expect(page.getByTestId("relay-note").last()).toHaveText(RELAY_NOTE);
     await expect(page.getByText("From your passkey account")).toBeVisible();
     await expect(page.getByText("Paid by StealthBridge on Testnet")).toBeVisible();
     await page.getByRole("button", { name: "Approve with your passkey" }).click();

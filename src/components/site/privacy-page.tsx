@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ArrowUpRight, EyeOff, Landmark, Send, Users } from "lucide-react";
 import { SiteShell } from "@/components/site/site-shell";
 import { ClosingCta, Faq, PageHero, SectionHead } from "@/components/site/parts";
+import { RELAY_NOTE } from "@/lib/relay-note";
 import { DURATION, EASE, heroIntro, playOnce, revealOnScroll, usePageMotion } from "@/lib/motion";
 
 type Cell = { text: string; hidden?: boolean };
@@ -13,11 +14,11 @@ const LEDGER: { type: string; from: Cell; to: Cell; amount: Cell }[] = [
   { type: "Withdraw", from: { text: "Private pool" }, to: { text: "GDZA…7QPW" }, amount: { text: "120.00 EURC" } },
 ];
 
-const STEPS = [
+const STEPS: { Icon: typeof Send; title: string; body: string; note?: string }[] = [
   { Icon: ArrowDownToLine, title: "Deposit: public", body: "Moving EURC or USDC into the pool is an ordinary Stellar transaction. Anyone can see your account and the amount." },
   { Icon: EyeOff, title: "Inside the pool: hidden", body: "A private payment records a proof and some scrambled data. It doesn't show who receives it or how much." },
   { Icon: ArrowUpFromLine, title: "Withdraw: public", body: "Taking money out to a Stellar address shows that address and the amount." },
-  { Icon: Send, title: "Who submitted it: a shared relay address, if you choose", body: "The address that submits a private payment to Stellar is visible. With Hide my address (on by default for sending and moving to public), a shared StealthBridge relay address submits it and pays the fee, so your address isn't shown. The relay sees that transaction and your session, never your keys, who you paid or how much. Adding funds always comes from your own address." },
+  { Icon: Send, title: "Who submitted it: a shared relay address, if you choose", body: "The address that submits a private payment to Stellar is visible. With Hide my address (on by default for sending and moving to public), a shared StealthBridge relay address submits it and pays the fee. Adding funds always shows your own address or your passkey account's.", note: RELAY_NOTE },
 ];
 
 const STRONGER = [
@@ -113,11 +114,12 @@ export function PrivacyPage() {
           <div className="sb-container">
             <SectionHead id="steps-title" kicker="Step by step" title={<>Private inside the pool.<br />Public at the edges.</>} />
             <ol className="m-0 grid list-none gap-4 p-0 md:grid-cols-2">
-              {STEPS.map(({ Icon, title, body }) => (
+              {STEPS.map(({ Icon, title, body, note }) => (
                 <li key={title} data-reveal className="sb-panel grid content-start gap-3 !p-7">
                   <Icon size={20} className="text-mint" aria-hidden />
                   <h3 className="sb-h3 !text-[20px]">{title}</h3>
                   <p className="text-[15px] text-ink-2">{body}</p>
+                  {note ? <p className="text-[15px] text-ink-2" data-testid="relay-note">{note}</p> : null}
                 </li>
               ))}
             </ol>

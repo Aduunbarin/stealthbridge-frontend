@@ -1,3 +1,4 @@
+import { RELAY_NOTE } from "../../src/lib/relay-note";
 import {expect,test,type Page} from "@playwright/test";
 import {signIn} from "./instruction-auth-helper";
 
@@ -117,7 +118,7 @@ test("settings: four short pages, each answering one question",async({page})=>{
  await expect(tabs.getByRole("link",{name:"Privacy",exact:true})).toHaveAttribute("aria-current","page");
  // Privacy: only the choices, the relay note and the link out. No network or service text anywhere in Settings.
  await expect(page.getByLabel("Hide my address")).toBeChecked();
- await expect(page.getByTestId("relay-note")).toHaveText("The StealthBridge relay can see that your signed-in session submitted a transaction; it never sees your keys or amounts in the pool.");
+ await expect(page.getByTestId("relay-note")).toHaveText(RELAY_NOTE);
  await expect(page.getByRole("link",{name:"How privacy works"})).toHaveAttribute("href","/privacy");
  await expect(page.locator("#privacy").getByRole("button",{name:"Unlock private balance"})).toBeVisible();
  await expect(page.locator("main")).not.toContainText(/Network|Fee sponsoring|history service|Open on Testnet/);

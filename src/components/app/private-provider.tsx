@@ -9,6 +9,7 @@ import {
 import { walletSigner } from "@/lib/stellar-wallets";
 import { reportClientError } from "@/lib/error-report";
 import { localTime } from "@/lib/relative-time";
+import { RELAY_NOTE } from "@/lib/relay-note";
 import { accountMode, findAccount, isDeployed, openAccount, subscribeAccountMode, type AccountMode } from "@/lib/passkey-account";
 
 type Status =
@@ -275,6 +276,7 @@ export function ConfirmedReceipt({ receipt }: { receipt: Receipt }) {
           </div>
         ))}
       </dl>
+      {receipt.senderHidden ? <p className="m-0 text-[14px] text-ink-2" data-testid="relay-note">{RELAY_NOTE}</p> : null}
       <TransactionDetails rows={[{ label: "Confirmed in", ledger: receipt.ledger, txHash: receipt.txHash }]} />
     </div>
   );
