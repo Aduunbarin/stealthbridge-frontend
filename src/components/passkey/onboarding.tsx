@@ -12,6 +12,7 @@ import {
 } from "@/lib/passkey-account";
 import { walletSigner } from "@/lib/stellar-wallets";
 import { reportClientError } from "@/lib/error-report";
+import { RELAY_NOTE } from "@/lib/relay-note";
 
 type Step = "loading" | "start" | "backup" | "deploy" | "done";
 type Busy = "" | "create" | "restore" | "backup" | "deploy";
@@ -153,6 +154,7 @@ export function PasskeyOnboarding({ address }: { address: string }) {
           <>
             <h2 id="passkey-step" className="sb-h3">Create the account on Stellar</h2>
             <p className="m-0 text-[15px] text-ink-2">Your Stellar wallet (<span className="sb-mono">{shortAddress(address)}</span>) approves the account once. StealthBridge pays the network fee on Testnet. This is a public Stellar transaction; it creates an empty account and moves no funds.</p>
+            <p className="m-0 text-[14px] text-ink-2" data-testid="relay-note">{RELAY_NOTE}</p>
             {busy === "deploy" ? <p className="m-0 flex items-center gap-2 text-[15px]" role="status" aria-live="polite" data-testid="deploy-progress"><Loader2 size={16} className="animate-spin text-mint" aria-hidden /> Approve in your wallet, then wait while Stellar confirms. This can take up to a minute.</p> : null}
             {error ? <p className="sb-field-error m-0" role="alert">{error.text}</p> : null}
             <div>

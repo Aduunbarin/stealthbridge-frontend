@@ -11,6 +11,7 @@ import { Receipt } from "@/components/ui/receipt";
 import { Stepper } from "@/components/ui/stepper";
 import { shortAddress } from "@/components/app-shell";
 import { ConfirmedReceipt, OperationProgress, UnlockPrivate, useOperation, usePrivatePayments } from "@/components/app/private-provider";
+import { RELAY_NOTE } from "@/lib/relay-note";
 import { HideSenderToggle, RelayFallback, isRelayFailure, useHideSender } from "@/components/app/hide-sender";
 
 /** A private address as the SDK formats it: `sbz1:<note key hex>:<encryption key hex>`. */
@@ -89,9 +90,10 @@ export function SendFlow({ address, initialTo = "" }: { address: string; initial
             {passkey ? null : <HideSenderToggle checked={hideSender} onChange={(v) => { op.reset(); setHideSender(v); }} disabled={op.busy || !!op.receipt} />}
             <p className="text-[14px] text-ink-2" data-testid="send-visibility">
               {hideSender
-                ? "A shared StealthBridge relay address will appear on Stellar, not yours. Anyone can see that a private payment was made, and when. Not by whom, to whom, or how much. The relay sees this payment's transaction, not who you paid or how much."
+                ? "A shared StealthBridge relay address will appear on Stellar, not yours. Anyone can see that a private payment was made, and when. Not by whom, to whom, or how much."
                 : "Anyone can see that your address made a private payment, and when. Not to whom, and not how much."}
             </p>
+            {hideSender && !op.receipt ? <p className="m-0 text-[14px] text-ink-2" data-testid="relay-note">{RELAY_NOTE}</p> : null}
             {status.state !== "ready" ? <UnlockPrivate compact /> : null}
             {op.receipt ? <ConfirmedReceipt receipt={op.receipt} /> : null}
             <OperationProgress event={op.progress} />

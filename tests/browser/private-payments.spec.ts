@@ -1,3 +1,4 @@
+import { RELAY_NOTE } from "../../src/lib/relay-note";
 import {expect,test,type Page} from "@playwright/test";
 import {signIn} from "./instruction-auth-helper";
 
@@ -254,8 +255,10 @@ test("Hide my address is on by default and the review says plainly who is visibl
  await toReview(page);
  await expect(page.getByRole("checkbox",{name:/Hide my address/})).toBeChecked();
  await expect(page.getByTestId("send-visibility")).toContainText("A shared StealthBridge relay address will appear on Stellar, not yours.");
+ await expect(page.getByTestId("relay-note")).toHaveText(RELAY_NOTE);
  await page.getByRole("checkbox",{name:/Hide my address/}).uncheck();
  await expect(page.getByTestId("send-visibility")).toContainText("Anyone can see that your address made a private payment");
+ await expect(page.getByTestId("relay-note")).toHaveCount(0);
 });
 
 test("a hidden send gives a receipt marked sender hidden",async({page})=>{
@@ -263,10 +266,22 @@ test("a hidden send gives a receipt marked sender hidden",async({page})=>{
  await signIn(page);
  await toReview(page);
  await page.getByRole("button",{name:"Approve and send privately"}).click();
- await expect(page.getByTestId("confirmed-receipt")).toBeVisible();
+ await expect(page.getByTestId("confirmed-receipt").getByTestId("relay-note")).toHaveText(RELAY_NOTE);
+ await expect(page.getByTestId("relay-note")).toHaveCount(1);
  expect(await calls(page)).toEqual(["send:hidden"]);
  await page.getByRole("navigation",{name:"Product areas"}).getByRole("link",{name:"Activity"}).click();
  await expect(page.getByTestId("receipt-list")).toContainText("Sender hidden");
+});
+
+test("the relay sentence is the same on Move to public and the Privacy page",async({page})=>{
+ await withFakeClient(page);
+ await page.goto("/privacy");
+ await expect(page.getByTestId("relay-note")).toHaveText(RELAY_NOTE);
+ await signIn(page);
+ await page.goto("/app/withdraw");
+ await expect(page.getByTestId("relay-note").last()).toHaveText(RELAY_NOTE);
+ await page.getByRole("checkbox",{name:/Hide my address/}).last().uncheck();
+ await expect(page.getByTestId("relay-note")).toHaveCount(0);
 });
 
 test("if the relay is unavailable the app asks before sending from your own address",async({page})=>{

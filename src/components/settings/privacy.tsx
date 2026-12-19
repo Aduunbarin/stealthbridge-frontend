@@ -4,9 +4,7 @@ import { OperationProgress, ConfirmedReceipt, UnlockPrivate, usePrivatePayments 
 import { usePrivateReceiving } from "@/components/app/private-receiving";
 import { HideSenderToggle, setHideSenderDefault, useHideSender } from "@/components/app/hide-sender";
 import { Section } from "@/components/settings/section";
-
-/** Said once, here. Verified against the backend: the relay stores a day-keyed hash of the session with each transaction it signs, and signs only pool withdrawals and private transfers. */
-export const RELAY_NOTE = "The StealthBridge relay can see that your signed-in session submitted a transaction; it never sees your keys or amounts in the pool.";
+import { RELAY_NOTE } from "@/lib/relay-note";
 
 function HideSenderDefault() {
   const [on, setOn] = useHideSender();
