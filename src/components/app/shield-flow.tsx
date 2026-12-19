@@ -11,6 +11,7 @@ import { Stepper } from "@/components/ui/stepper";
 import { shortAddress } from "@/components/app-shell";
 import { ConfirmedReceipt, OperationProgress, UnlockPrivate, useOperation, usePrivatePayments } from "@/components/app/private-provider";
 import { DAILY_LIMIT_TEXT } from "@/lib/passkey-account";
+import { RELAY_NOTE } from "@/lib/relay-note";
 
 /** Add funds privately (shield): the deposit itself is public; everything after it is private. */
 export function ShieldFlow({ address }: { address: string }) {
@@ -47,6 +48,7 @@ export function ShieldFlow({ address }: { address: string }) {
           {passkey ? <p className="text-[14px] text-ink-2" data-testid="passkey-limit">Your passkey can add up to {DAILY_LIMIT_TEXT}, and nothing else. The account needs the {asset} first: send test {asset} to it from your Stellar wallet (the account address is under Details on the Balance page).</p> : null}
           <p className="text-[14px] text-ink-2">Adding funds is a public Stellar transaction. Once inside the pool, who you pay and how much stay hidden.</p>
           {status.state !== "ready" ? <UnlockPrivate compact /> : null}
+          {passkey ? <p className="m-0 text-[14px] text-ink-2" data-testid="relay-note">{RELAY_NOTE}</p> : null}
           {op.receipt ? <ConfirmedReceipt receipt={op.receipt} /> : null}
           <OperationProgress event={op.progress} />
           {op.error ? <p className="sb-field-error m-0" role="alert">{op.error}</p> : null}

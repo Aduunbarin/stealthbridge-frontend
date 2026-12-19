@@ -8,6 +8,7 @@ import { AssetSelect } from "@/components/ui/asset-select";
 import { Receipt } from "@/components/ui/receipt";
 import type { PrivateAsset } from "@/lib/private-payments";
 import { shortAddress } from "@/components/app-shell";
+import { RELAY_NOTE } from "@/lib/relay-note";
 import { HideSenderToggle, RelayFallback, isRelayFailure, useHideSender } from "@/components/app/hide-sender";
 import { ConfirmedReceipt, OperationProgress, UnlockPrivate, useOperation, usePrivatePayments } from "@/components/app/private-provider";
 
@@ -50,9 +51,10 @@ export function WithdrawFlow({ address }: { address: string }) {
         { label: "Submitted by", value: hideSender ? "A shared StealthBridge relay address" : <span className="sb-mono">{shortAddress(address)}</span>, visibility: "public" },
       ]} />
       {passkey ? (
-        <p className="m-0 text-[14px] text-ink-2" data-testid="passkey-relay-note">Withdrawals from a passkey account are always submitted by the StealthBridge relay, because the account can&apos;t pay network fees. The relay sees the transaction it submits, not who you paid or how much.</p>
+        <p className="m-0 text-[14px] text-ink-2" data-testid="passkey-relay-note">Withdrawals from a passkey account are always submitted by the StealthBridge relay, because the account can&apos;t pay network fees.</p>
       ) : <HideSenderToggle checked={hideSender} onChange={(v) => { op.reset(); setHideSender(v); }} disabled={op.busy || !!op.receipt} />}
       <p className="m-0 text-[14px] text-ink-2">Moving funds out of the pool is public: anyone can see your address received this amount. Which private payment it came from stays hidden.{hideSender ? " With Hide my address on, the relay submits it, so your address appears only as the one receiving." : ""}</p>
+      {hideSender && !op.receipt ? <p className="m-0 text-[14px] text-ink-2" data-testid="relay-note">{RELAY_NOTE}</p> : null}
       {op.receipt ? <ConfirmedReceipt receipt={op.receipt} /> : null}
       <OperationProgress event={op.progress} />
       {op.error ? <p className="sb-field-error m-0" role="alert">{op.error}</p> : null}
