@@ -78,7 +78,8 @@ export default function Guides() {
                 <li><a href={backend + "/blob/main/api/openapi.yaml"}>API reference</a></li>
                 <li><a href={backend + "#webhook-retries"}>Webhook delivery and retries</a></li>
                 <li><a href={sdk + "/actions/workflows/ci.yml"}>Generated SDK reference</a> — download the api-reference artifact from a successful build.</li>
-                <li><a href={sdk + "/tree/main/examples/node"}>Node example</a> — the Next.js starter is still planned.</li>
+                <li><a href={sdk + "/tree/main/examples/node"}>Node example</a></li>
+                <li><a href={sdk + "/tree/main/examples/nextjs-starter"}>Next.js starter for Testnet</a></li>
               </ul>
             </section>
           </article>
