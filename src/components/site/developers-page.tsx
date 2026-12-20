@@ -41,16 +41,27 @@ const SDK_TODAY = [
   "Typed, validated clients for the StealthBridge API: profiles, organisations, team invitations",
   "Strict validators for every response, so a bad payload fails loudly",
 ];
-const SDK_NEXT = [
+const SDK_PRIVATE = [
   "Shield, send privately, sync notes and withdraw, with proofs made on the user's device",
   "One signer interface for any Stellar wallet through Stellar Wallets Kit",
   "Receipts that say what was private and what was public",
 ];
 
+/** One private payment, end to end. Each step names the module that does it; keep in step with the ARCHITECTURE.md diagrams. */
+const FLOW = [
+  { where: "device", title: "Add funds", by: "@stealthbridge/sdk/private", text: "The wallet or passkey approves a deposit into the pool. Keys are derived and kept in the browser.", seen: "Public: the depositing account and the amount." },
+  { where: "device", title: "Prove", by: "stellar-private-payments 0.5.0", text: "The browser builds the payment and its zero-knowledge proof. The recipient's note is encrypted to their key.", seen: "Nothing has left the device." },
+  { where: "server", title: "Hide the sender", by: "private_relay.rs (optional)", text: "The relay checks the transaction and signs it as a shared account.", seen: "The relay sees which signed-in session asked. Never keys or private amounts." },
+  { where: "public", title: "Settle", by: "Pool contract and Groth16 verifier", text: "Stellar checks the proof and records commitments, nullifiers and encrypted notes.", seen: "Public: a pool transaction, its time and the submitting account. Not to whom or how much." },
+  { where: "device", title: "Receive", by: "@stealthbridge/sdk/private", text: "The recipient's browser scans public pool events and decrypts its own notes.", seen: "Only the recipient learns the payment arrived." },
+  { where: "public", title: "Withdraw", by: "Pool contract and asset contract", text: "Funds leave the pool to a Stellar address.", seen: "Public: the receiving account and the amount." },
+] as const;
+const WHERE = { device: ["On the user's device", "private"], server: ["StealthBridge server", "info"], public: ["Public on Stellar", "public"] } as const;
+
 const FAQ = [
-  ["Can I send private payments from the SDK today?", "Not yet. Private payments land in the SDK's next release, on the same code path the StealthBridge app uses. Today's package covers addresses, amounts and the account API."],
+  ["Can I send private payments from the SDK today?", "Yes, on Stellar Testnet with test assets, from @stealthbridge/sdk/private since version 0.4.0. The StealthBridge app uses the same code. The API can still change before 1.0."],
   ["Which network?", "Stellar Testnet only, with test assets. The shielded pool is an unaudited developer preview, so mainnet stays off until it is audited."],
-  ["Where do proofs run?", "On the user's device, in the browser. Keys, notes and proofs never reach StealthBridge servers."],
+  ["Where do proofs run?", "On the user's device, in the browser. Keys and notes never reach StealthBridge servers. If you use the relay to hide the sender, it receives the finished transaction with its proof, which is what Stellar receives too."],
   ["What licence?", "All four repositories are licensed under Apache-2.0."],
 ] as const;
 
@@ -119,7 +130,7 @@ export function DevelopersPage() {
 
         <section className="sb-section pt-0" aria-labelledby="quickstart-title" id="quickstart">
           <div className="sb-container">
-            <SectionHead id="quickstart-title" kicker="Quickstart" title="Install and validate in a minute." lead="These functions are in the package on npm today. Private payments land in the next release." />
+            <SectionHead id="quickstart-title" kicker="Quickstart" title="Install and validate in a minute." lead="Start with addresses and exact amounts. Private payments are in the same package, under @stealthbridge/sdk/private." />
             <div className="grid gap-4">
               <pre data-reveal className="sb-code"><code><span className="text-ink-3">$ </span>{SDK_INSTALL}</code></pre>
               <pre data-reveal className="sb-code"><code>{QUICKSTART}</code></pre>
@@ -136,14 +147,31 @@ export function DevelopersPage() {
             <SectionHead id="sdk-title" kicker="The SDK" title="What it does." />
             <div className="grid gap-4 lg:grid-cols-2">
               <div data-reveal className="sb-panel grid content-start gap-4 !p-7">
-                <div className="flex items-center justify-between gap-3"><h3 className="sb-h3 !text-[20px]">In the package today</h3><span className="sb-badge" data-tone="success">Published</span></div>
+                <div className="flex items-center justify-between gap-3"><h3 className="sb-h3 !text-[20px]">Addresses, amounts and accounts</h3><span className="sb-badge" data-tone="success">Published</span></div>
                 <ul className="sb-check-list">{SDK_TODAY.map((x) => <li key={x}>{x}</li>)}</ul>
               </div>
               <div data-reveal className="sb-panel grid content-start gap-4 !p-7">
-                <div className="flex items-center justify-between gap-3"><h3 className="sb-h3 !text-[20px]">Private payments</h3><span className="sb-badge" data-tone="pending">Next release</span></div>
-                <ul className="sb-check-list">{SDK_NEXT.map((x) => <li key={x}>{x}</li>)}</ul>
+                <div className="flex items-center justify-between gap-3"><h3 className="sb-h3 !text-[20px]">Private payments</h3><span className="sb-badge" data-tone="success">Published, Testnet only</span></div>
+                <ul className="sb-check-list">{SDK_PRIVATE.map((x) => <li key={x}>{x}</li>)}</ul>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="sb-section pt-0" aria-labelledby="flow-title">
+          <div className="sb-container">
+            <SectionHead id="flow-title" kicker="End to end" title="How one payment moves." lead="What runs where, and what each side can see." />
+            <ol className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3" data-testid="payment-flow">
+              {FLOW.map(({ where, title, by, text, seen }, i) => (
+                <li key={title} data-reveal className="sb-panel grid content-start gap-3 !p-6">
+                  <span><span className="sb-badge" data-tone={WHERE[where][1]}>{WHERE[where][0]}</span></span>
+                  <h3 className="sb-h3 !text-[20px]">{i + 1}. {title}</h3>
+                  <p className="m-0 text-[15px] text-ink-2">{text}</p>
+                  <p className="m-0 text-[15px]">{seen}</p>
+                  <p className="sb-mono m-0 break-words !text-[13px] text-ink-2">{by}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 

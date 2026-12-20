@@ -52,7 +52,7 @@ const AUDIENCES = {
   developers: {
     label: "For developers",
     title: "The same private payments, in your product.",
-    body: "An open-source TypeScript SDK and REST API. Private payments land in the SDK's next release, on the same code path the StealthBridge app uses.",
+    body: "An open-source TypeScript SDK and REST API. Send private payments on Stellar Testnet with the same code the StealthBridge app uses.",
     points: ["Typed, validated API clients", "API keys and webhooks for your workspace", "Apache-2.0 licensed"],
     href: "/developers", cta: "StealthBridge for developers",
   },
