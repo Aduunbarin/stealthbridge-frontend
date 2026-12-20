@@ -35,7 +35,7 @@ export function BusinessOverview({ id }: { id: string }) {
         const actions = [
           ...(manage ? [{ href: `/app/business/${id}/team`, Icon: UserPlus, title: "Invite your team", body: "Add teammates by Stellar address or with an invitation link, then give each one a role." }] : []),
           ...(manage ? [{ href: `/app/business/${id}/developers`, Icon: Code2, title: "Connect your systems", body: "Create an API key and register a webhook endpoint." }] : []),
-          { href: `/app/business/${id}/payouts`, Icon: Banknote, title: "Private payouts", body: "Pay suppliers and contractors privately with a second approval. Coming next." },
+          { href: `/app/business/${id}/payouts`, Icon: Banknote, title: "Private payouts", body: "Pay suppliers and contractors privately. A teammate approves each payment." },
         ];
         return (
           <div className="sb-page">
@@ -50,7 +50,7 @@ export function BusinessOverview({ id }: { id: string }) {
               <dl className="sb-details !mt-0">
                 <dt>Your role</dt><dd><strong>{ROLE_LABEL[b.role]}</strong> <span className="text-ink-2">· {ROLE_HELP[b.role]}</span></dd>
                 <dt>Team</dt><dd><TeamSize id={id} address={address} manage={manage} /></dd>
-                <dt>Payments</dt><dd className="text-ink-2">Private payouts aren&apos;t available yet. Nothing can be paid from this workspace.</dd>
+                <dt>Payments</dt><dd className="text-ink-2">Test money only. The person who approves a payout sends it from their own private balance.</dd>
               </dl>
             </section>
             <section aria-labelledby="next-title" className="grid gap-4">

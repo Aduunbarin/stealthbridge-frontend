@@ -80,7 +80,7 @@ function ApiKeys({ org }: { org: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
           <h2 id="keys-title" className="sb-section-title flex items-center gap-2"><KeyRound size={18} className="text-mint" aria-hidden /> API keys</h2>
-          <p className="text-[15px] text-ink-2">Test keys for this workspace. StealthBridge keeps only a hash. No API route accepts these keys yet; they work once the payments API opens.</p>
+          <p className="text-[15px] text-ink-2">Test keys for this workspace. StealthBridge keeps only a hash. They work with the payments API, which records payments your own systems sign. A key can&apos;t move money.</p>
         </div>
         <button type="button" className="sb-btn sb-btn-ghost sb-btn-sm" onClick={refresh} disabled={load.state === "loading"}><RefreshCw size={14} aria-hidden /> Refresh</button>
       </div>

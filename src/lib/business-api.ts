@@ -23,7 +23,7 @@ export type ApiCredential = {
 };
 export type IssuedCredential = { issued: true; id: string; key_prefix: string; token_once: string; created_at_unix: number };
 
-/** Scopes the workspace can grant today. No backend route accepts these keys yet (Phase 3). */
+/** Scopes the workspace can grant today. The payments API accepts them; a key can't move money. */
 export const API_SCOPES = "api:testnet";
 
 export function validApiCredentialList(data: unknown, organizationId: string): data is { items: ApiCredential[] } {
@@ -49,6 +49,7 @@ export function validOrgItemInput(v: unknown): v is { organization_id: string; i
 /* ------------------------------------------------------------ Webhooks */
 export const WEBHOOK_EVENTS = [
   "webhook.test", "team.member_joined", "team.member_role_changed", "team.member_removed", "api_credential.created", "api_credential.revoked",
+  "payout.status_changed", "payment.status_changed", "anchor_transfer.status_changed",
 ] as const;
 export type Webhook = {
   id: string; endpoint_url: string; subscribed_events: string; secret_prefix: string; enabled: boolean;

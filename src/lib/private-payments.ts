@@ -188,6 +188,9 @@ export function privateErrorMessage(e: unknown): string {
     case "NETWORK": return "Stellar Testnet didn't answer. Check your connection and try again.";
     case "KEYS_MISSING": return "Unlock your private balance first.";
     case "INVALID_INPUT": return message ?? "Check the details and try again.";
+    // Business payouts and the treasury: the SDK says what happened in plain words.
+    case "SERVICE": case "PAYOUT_NOT_PAYABLE": case "PAYOUT_UNCERTAIN": case "ALREADY_DONE": case "NOT_A_SIGNER": case "APPROVALS_MISSING": case "PROPOSAL_EXPIRED":
+      return message ?? "That didn't work. Refresh and try again.";
     case "MAINNET_BLOCKED": return "Private payments run on Stellar Testnet only.";
     case "RELAY_UNAVAILABLE": return "The relay that hides your address isn't available right now. Nothing was sent.";
     case "RELAY_REFUSED": return "The relay that hides your address refused this payment. Nothing was sent.";

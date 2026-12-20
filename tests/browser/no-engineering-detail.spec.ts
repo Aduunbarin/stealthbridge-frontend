@@ -180,7 +180,7 @@ test("after a confirmed payment, each receipt shows a time and keeps ledger and 
 
 test("business pages are free of engineering detail",async({page})=>{
  const address=await setup(page);
- for(const path of ["","/payouts","/approvals","/team","/profile","/developers"]){
+ for(const path of ["","/payouts","/payouts/auditor","/approvals","/team","/profile","/developers"]){
   await page.goto(`/app/business/${ORG}${path}`);
   await clean(page,address,`/app/business/…${path}`);
  }

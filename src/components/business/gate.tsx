@@ -48,8 +48,8 @@ export const ROLE_LABEL = { owner: "Owner", admin: "Admin", operator: "Operator"
 export const ROLE_HELP = {
   owner: "Manages everything, including admins.",
   admin: "Manages the team (except owners and admins), API keys and webhooks.",
-  operator: "Starts payouts.",
-  approver: "Approves payouts someone else started.",
+  operator: "Asks for payouts.",
+  approver: "Approves payouts someone else asked for, and sends them.",
   viewer: "Sees the workspace. Can't change anything.",
 } as const;
 

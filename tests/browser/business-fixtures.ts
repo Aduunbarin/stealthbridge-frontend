@@ -9,7 +9,9 @@ export const TEAMMATE="GAAACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7JZX"
 export const flags={payment_execution_enabled:false,organization_payment_authorized:false};
 
 export async function fixtures(page:Page,address:string){
- const state={invites:[] as Record<string,unknown>[],keys:[] as Record<string,unknown>[],hooks:[] as Record<string,unknown>[],
+ const payout=(n:number,o:Record<string,unknown>={})=>({id:`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`,batch_id:null,recipient:"sbz1:"+"ab".repeat(32)+":"+"cd".repeat(64),asset:"EURC",
+  amount:"125000000",reference:`Invoice ${n}`,status:"pending",requested_by:TEAMMATE,created_at_unix:1800000000,expires_at_unix:1900000000,decided_by:null,decided_at_unix:null,tx_hash:null,ledger:null,failure:null,...o});
+ const state={payouts:[payout(1),payout(2,{requested_by:address})] as Record<string,unknown>[],payoutBodies:[] as Record<string,unknown>[],invites:[] as Record<string,unknown>[],keys:[] as Record<string,unknown>[],hooks:[] as Record<string,unknown>[],
   roleChanges:[] as unknown[],links:[] as Record<string,unknown>[]};
  await page.route("**/api/account/directory",r=>r.fulfill({json:{schema_version:1,network:"testnet",source:"neon-active-memberships",
   account_address:address,organizations:[{id:ORG,display_name:"Acme Testnet Ltd",role:"owner"},{id:OTHER,display_name:"Viewer Co",role:"viewer"}],has_more:false,...flags}}));
@@ -44,6 +46,25 @@ export async function fixtures(page:Page,address:string){
   }
   await r.fulfill({json:{schema_version:1,network:"testnet",source:"neon-team-invitations",account_address:address,received:[],
    sent:state.invites,received_more:false,sent_more:false,business_verified:false,...flags,links:state.links,links_available:true}});
+ });
+ await page.route("**/api/business/payouts*",async(r:Route)=>{
+  // As the backend: nobody decides their own request, and only its approver names the transaction.
+  const answer=(items:unknown[],extra={})=>r.fulfill({json:{schema_version:1,organization_id:ORG,...extra,items}});
+  if(r.request().method()==="GET"){
+   const org=new URL(r.request().url()).searchParams.get("organization_id");
+   return r.fulfill({json:{schema_version:1,organization_id:org,your_role:org===ORG?"owner":"viewer",items:org===ORG?state.payouts:[]}});
+  }
+  const b=r.request().postDataJSON() as {action:string;ids?:string[];id?:string;tx_hash?:string;batch_id?:string|null;items?:Record<string,unknown>[]};
+  state.payoutBodies.push(b);
+  if(b.action==="create"){
+   const made=b.items!.map((i)=>payout(0,{...i,batch_id:b.batch_id??null,requested_by:address}));
+   state.payouts.unshift(...made);return answer(made);
+  }
+  const rows=state.payouts.filter(p=>(b.ids??[b.id]).includes(p.id as string));
+  if((b.action==="approve"||b.action==="reject")&&rows.some(p=>p.requested_by===address))return r.fulfill({status:403,json:{code:"REJECTED"}});
+  for(const p of rows)Object.assign(p,b.action==="submitted"?{status:"sent",tx_hash:b.tx_hash,ledger:6100000}
+   :b.action==="cancel"?{status:"cancelled"}:{status:b.action==="approve"?"approved":"rejected",decided_by:address,decided_at_unix:1800000100});
+  return answer(rows);
  });
  await page.route("**/api/business/api-credentials*",async(r:Route)=>{
   const m=r.request().method();
