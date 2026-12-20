@@ -60,11 +60,15 @@ async function confirm(page, step) {
     receipt.waitFor({ timeout: 300_000 }),
     failure.waitFor({ timeout: 300_000 }).then(async () => { throw new Error(`${step}: ${await failure.first().innerText()}`); }),
   ]);
-  const href = await receipt.getByRole("link").getAttribute("href");
+  await receipt.locator("summary").click(); // the transaction is behind Details
+  const href = await receipt.getByRole("link").first().getAttribute("href");
   const tx = href.split("/").pop();
   hashes.push({ step, tx });
   console.log(`${step} ${tx} (${Math.round((Date.now() - t0) / 1000)} s)`);
 }
+
+// The relay needs the backend and its secret, which a local server has not: send from the wallet's own address.
+const showSender = (page) => page.getByRole("checkbox", { name: /Hide my address/ }).uncheck({ force: true });
 
 async function unlock(page) {
   const button = page.getByRole("button", { name: "Unlock private balance" }).first();
@@ -90,7 +94,7 @@ try {
 
   await page.goto(`${BASE}/app/shield`);
   await page.getByRole("radio", { name: new RegExp(ASSET) }).check({ force: true });
-  await page.getByRole("textbox", { name: new RegExp(`How much test ${ASSET}`) }).fill("1");
+  await page.getByRole("textbox", { name: new RegExp(`How much test ${ASSET}`) }).fill("0.6");
   await page.getByRole("button", { name: "Continue" }).click();
   await unlock(page);
   await page.getByRole("button", { name: "Approve in your wallet" }).click();
@@ -102,13 +106,15 @@ try {
   await page.getByRole("radio", { name: new RegExp(ASSET) }).check({ force: true });
   await page.getByRole("textbox", { name: "How much?" }).fill("0.5");
   await page.getByRole("button", { name: "Continue" }).click();
+  await showSender(page);
   await page.getByRole("button", { name: "Approve and send privately" }).click();
   await confirm(page, "private-send");
 
   await page.goto(`${BASE}/app/withdraw`);
   await unlock(page);
   await page.getByRole("radio", { name: new RegExp(ASSET) }).check({ force: true });
-  await page.getByRole("textbox", { name: new RegExp(`How much ${ASSET}`) }).fill("0.2");
+  await page.getByRole("textbox", { name: new RegExp(`How much ${ASSET}`) }).fill("0.1");
+  await showSender(page);
   await page.getByRole("button", { name: "Approve in your wallet" }).click();
   await confirm(page, "withdraw");
 
