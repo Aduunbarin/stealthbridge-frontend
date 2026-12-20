@@ -1,10 +1,9 @@
 /**
- * The one sentence about what our relay learns, used wherever it submits a
+ * The one statement about what our relay learns, used wherever it submits a
  * transaction: Settings, /privacy, Send, Move to public, relayed receipts and
- * passkey accounts (deployment and adding funds). Verified against the
- * backend: the relay stores a day-keyed hash of the session with each
- * transaction it signs. It sees whatever the transaction shows publicly (a
- * withdrawal's destination and amount), so don't claim it sees no amounts.
- * Change it only when unlinkable relay access (backend#63) is live.
+ * passkey accounts (deployment and adding funds). It must be true of all of
+ * them: the relay gets an anonymous token instead of the session (SDK and
+ * backend PRIVACY-MODEL.md), but it does see the transaction, which can itself
+ * name an account (a withdrawal's destination, a passkey account's deposit).
  */
-export const RELAY_NOTE = "The StealthBridge relay can see which signed-in session submitted the transaction; Stellar doesn't show your address as the one that submitted it. The relay never sees your keys or private amounts.";
+export const RELAY_NOTE = "The StealthBridge relay isn't told who you are: your device gives it an anonymous, single-use token instead of your sign-in. It can see the transaction as Stellar shows it, when it was sent, and your device's IP address. It never sees your keys or private amounts.";

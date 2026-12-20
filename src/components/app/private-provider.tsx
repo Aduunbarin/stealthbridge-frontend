@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { CircleSlash, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
 import {
-  privateClient, privateErrorMessage, progressLabel, warmPrivateEngine,
+  privateClient, privateErrorMessage, progressLabel, topUpRelayTokens, warmPrivateEngine,
   type AppPrivateClient, type Balances, type ProgressEvent, type Receipt, type WalletCapabilities,
 } from "@/lib/private-payments";
 import { walletSigner } from "@/lib/stellar-wallets";
@@ -141,6 +141,7 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
       }
       clientRef.current = c;
       setStatus({ state: "ready", caps });
+      void topUpRelayTokens();
       await read(c, true);
     } catch (e) {
       console.error("unlock failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
@@ -232,6 +233,7 @@ export function useOperation() {
       // For support: the SDK's code and message (never keys or notes).
       console.error("private operation failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
       reportClientError(e);
+      if ((e as { code?: string })?.code === "RELAY_TOKENS_EMPTY") void topUpRelayTokens();
       setOp({ progress: null, receipt: null, error: privateErrorMessage(e), errorCode: (e as { code?: string })?.code ?? null, busy: false });
     }
   }, [client, refresh, exclusive]);

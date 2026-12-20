@@ -28,6 +28,7 @@ const MESSAGES = {
   RELAY_UNAVAILABLE: "The relay that hides the sender address wasn't available.",
   RELAY_REFUSED: "The relay that hides the sender address refused the transaction.",
   RELAY_RATE_LIMITED: "The relay that hides the sender address was busy or at its limit.",
+  RELAY_TOKENS_EMPTY: "The device had no relay tokens left.",
   UNKNOWN: "A private payment step failed with an unrecognised error.",
 } as const;
 export type ReportCode = keyof typeof MESSAGES;

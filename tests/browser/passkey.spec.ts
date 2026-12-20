@@ -165,38 +165,25 @@ async function openWithBackup(page: Page, file: string, passphrase = PASS) {
   await form.getByRole("button", { name: "Open my account" }).click();
 }
 
-test.describe("account relay route (session, origin, body limits)", () => {
-  const route = "/api/account/smart-accounts/oz/relay";
-  const ok = { func: "AAAAAw==", auth: ["AAAAAQ=="] };
+test.describe("relay token route (session, origin, body limits)", () => {
+  const route = "/api/relay/tokens";
+  const ok = { keyId: "0123456789abcdef", blinded: ["ab".repeat(256)] };
+  const origin = "http://127.0.0.1:3199";
 
-  test("no session is refused with 401, and nothing is forwarded", async ({ request }) => {
-    const res = await request.post(route, { data: ok, headers: { origin: "http://127.0.0.1:3199" } });
-    expect(res.status()).toBe(401);
-    expect(await res.json()).toMatchObject({ success: false, errorCode: "SESSION_REQUIRED" });
-  });
-
-  test("with a session: cross-origin is refused, bodies are checked and bounded, the route is POST only", async ({ page }) => {
+  test("needs a session and this origin, checks bodies, and the old signed-in relay routes are gone", async ({ page, request }) => {
+    expect((await request.post(route, { data: ok, headers: { origin } })).status()).toBe(401);
     await signIn(page);
-    const origin = "http://127.0.0.1:3199";
-    const cross = await page.request.post(route, { data: ok, headers: { origin: "https://evil.example" } });
-    expect(cross.status()).toBe(403);
-    expect((await cross.json()).errorCode).toBe("ORIGIN_REJECTED");
-    const noOrigin = await page.request.post(route, { data: ok });
-    expect([400, 403]).toContain(noOrigin.status());
-    for (const bad of [{ ...ok, xdr: "AAAA" }, { func: ok.func, auth: [] }, { func: "<script>", auth: ok.auth }, { func: "A".repeat(70_000), auth: ok.auth }]) {
-      const res = await page.request.post(route, { data: bad, headers: { origin } });
-      expect(res.status()).toBe(400);
-      expect((await res.json()).errorCode).toBe("INVALID_REQUEST");
+    expect((await page.request.post(route, { data: ok, headers: { origin: "https://evil.example" } })).status()).toBe(403);
+    for (const bad of [{ ...ok, account: "G" }, { ...ok, blinded: [] }, { ...ok, blinded: Array(40).fill(ok.blinded[0]) }]) {
+      expect((await page.request.post(route, { data: bad, headers: { origin } })).status()).toBe(400);
     }
-    const oversized = await page.request.post(route, { data: { func: ok.func, auth: Array(9).fill("A".repeat(60_000)) }, headers: { origin } });
-    expect(oversized.status()).toBe(400);
-    const notJson = await page.request.post(route, { data: "not json", headers: { origin, "content-type": "text/plain" } });
-    expect(notJson.status()).toBe(400);
-    expect((await page.request.get(route)).status()).toBe(405);
-    // A valid body on a server without the relay secret (this one) is not forwarded anywhere.
+    // A valid body on a server without the bridge secret (this one) is not forwarded anywhere.
     const valid = await page.request.post(route, { data: ok, headers: { origin } });
     expect(valid.status()).toBe(503);
-    expect((await valid.json()).errorCode).toBe("RELAY_NOT_CONFIGURED");
+    expect((await valid.json()).error).toBe("RELAY_NOT_CONFIGURED");
+    for (const old of ["/api/relay/private/lease", "/api/account/smart-accounts/oz/relay"]) {
+      expect((await page.request.post(old, { data: {}, headers: { origin } })).status()).toBe(404);
+    }
   });
 });
 

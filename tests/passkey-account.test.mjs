@@ -2,10 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DAILY_LIMIT_TEXT, accountErrorMessage, passkeyErrorMessage } from "../src/lib/passkey-errors.ts";
-import { validOzRelaySubmission } from "../src/lib/oz-relay.ts";
+import { issueBody } from "../src/lib/relay-tokens.ts";
 import { validAccountDestination } from "../src/lib/account-destination.ts";
-import { PERSONAL_PASSKEY_TESTNET, accountRelay, buildPasskeyDeployment, encodeAuthEntry, passkeyAccountAddress } from "@stealthbridge/sdk/passkey";
-import { StrKey } from "@stellar/stellar-sdk";
+import { PERSONAL_PASSKEY_TESTNET, accountRelay } from "@stealthbridge/sdk/passkey";
 
 const code = (c, message = "x") => Object.assign(new Error(message), { code: c });
 
@@ -41,35 +40,27 @@ test("the passkey sign-in path is a whitelisted destination", () => {
   assert.equal(validAccountDestination("/app/passkey/old"), false);
 });
 
-const guardian = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
-const record = {
-  version: 1, profile: "personal-passkey-v1", networkPassphrase: PERSONAL_PASSKEY_TESTNET.networkPassphrase, guardian,
-  credentialId: Buffer.alloc(32, 9).toString("base64url"), publicKey: "04" + "ab".repeat(64), rpId: PERSONAL_PASSKEY_TESTNET.webauthn.rpId,
-  keySource: "passkey-prf", shieldedOwner: guardian, createdAt: new Date().toISOString(),
-};
-
-test("the SDK's real deployment submission passes the account relay route's shape check and its size limits", async () => {
-  record.address = await passkeyAccountAddress(guardian, Buffer.from(record.credentialId, "base64url"));
-  const d = await buildPasskeyDeployment(record, { expirationLedger: 1000, nonce: 1n });
-  // What deployPasskeyAccount posts to the BFF route: { func, auth: [the guardian's entry] }.
-  const submission = { func: d.func, auth: [Buffer.from(encodeAuthEntry(d.entry)).toString("base64")] };
-  assert.equal(validOzRelaySubmission(submission), true);
-  assert.ok(JSON.stringify(submission).length < 131_072, "stays under the route's body limit");
-  assert.equal(validOzRelaySubmission({ ...submission, xdr: "AAAA" }), false);
-  assert.equal(PERSONAL_PASSKEY_TESTNET.webauthn.rpId, "stealthbridge.vercel.app");
+test("relay tokens: the route forwards only a key id and 1 to 20 blinded values, for a same-origin session", async () => {
+  const ok = { keyId: "0123456789abcdef", blinded: ["ab".repeat(256)] };
+  assert.deepEqual(JSON.parse(issueBody(ok)), ok);
+  for (const bad of [null, [], {}, { ...ok, account: "G" }, { ...ok, keyId: "X" }, { ...ok, blinded: [] }, { ...ok, blinded: ["ab"] }, { ...ok, blinded: Array(21).fill(ok.blinded[0]) }]) assert.equal(issueBody(bad), null);
+  const route = await readFile("src/app/api/relay/tokens/route.ts", "utf8");
+  for (const need of [/currentWalletIdentity\(\)/, /validSameOrigin\(request\)/, /x-stealthbridge-client-ip/, /stealthbridge-relay-tokens-v1/]) assert.match(route, need);
 });
 
-test("the SDK relay client turns the route's replies into the codes the app words", async () => {
-  const reply = (status, body) => async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const submission = { func: "AAAA", auth: ["AAAA"] };
-  const run = (status, body) => accountRelay("/api/account/smart-accounts/oz/relay", reply(status, body))(submission).catch((e) => e);
-  const ok = await accountRelay("/x", reply(200, { success: true, hash: "a".repeat(64), status: "submitted", kind: "deploy" }))(submission);
-  assert.deepEqual(ok, { hash: "a".repeat(64), status: "submitted" });
-  const noSession = await run(401, { success: false, error: "SESSION_REQUIRED", errorCode: "SESSION_REQUIRED" });
-  assert.equal(noSession.code, "RELAY_UNAVAILABLE");
-  assert.match(accountErrorMessage(noSession), /sign-in ended/);
-  assert.equal((await run(403, { success: false, error: "ORIGIN_REJECTED", errorCode: "ORIGIN_REJECTED" })).code, "RELAY_REFUSED");
-  assert.equal((await run(429, { success: false, error: "RATE_LIMITED", errorCode: "RATE_LIMITED" })).code, "RELAY_RATE_LIMITED");
+test("the relays are called on the backend's origin with a token, never through a signed-in route", async () => {
+  const lib = await readFile("src/lib/private-payments.ts", "utf8");
+  assert.match(lib, /RELAY_URL = `\$\{API_BASE\}\/v1\/relay\/private`/);
+  assert.match(lib, /ACCOUNT_RELAY_URL = `\$\{API_BASE\}\/v1\/account\/smart-accounts\/oz\/relay`/);
+  const seen = [];
+  const tokens = { available: async () => 1, refill: async () => 1, take: async () => "v1.token" };
+  const fetchIt = (status, body) => async (url, init) => { seen.push([init.credentials, init.headers["x-stealthbridge-relay-token"]]); return Response.json(body, { status }); };
+  const run = (status, body) => accountRelay("https://api.test/relay", { tokens, fetch: fetchIt(status, body) })({ func: "AAAA", auth: ["AAAA"] }).catch((e) => e);
+  assert.deepEqual(await run(200, { success: true, hash: "a".repeat(64), status: "submitted", kind: "deploy" }), { hash: "a".repeat(64), status: "submitted" });
+  assert.deepEqual(seen, [["omit", "v1.token"]]);
+  assert.equal((await run(403, { success: false, error: "POOL_NOT_ALLOWED" })).code, "RELAY_REFUSED");
+  assert.equal((await run(429, { success: false, error: "RATE_LIMITED_IP" })).code, "RELAY_RATE_LIMITED");
+  assert.match(accountErrorMessage(code("RELAY_UNAVAILABLE", "Relay tokens aren't available (SESSION_REQUIRED). Nothing was sent.")), /sign-in ended/);
 });
 
 test("one RP ID: components never hard-code it", async () => {
