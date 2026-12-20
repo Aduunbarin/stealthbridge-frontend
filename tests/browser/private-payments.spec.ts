@@ -437,3 +437,54 @@ test("a move that fails after the withdrawal says the funds are in the public ba
  await expect(page.getByTestId("move-receipt")).toHaveCount(0);
  await expect(page.getByText(/Moved to the updated pool/)).toHaveCount(0);
 });
+
+test("back up, remove and restore private keys: the restored keys are the ones in use, and the funds are found again",async({page})=>{
+ await signIn(page);
+ // Stand-in with the SDK's behaviour for wallets that can't sign messages: a device key that a connection picks up
+ // only when it starts, so a restore that doesn't reconnect would keep showing the new key's empty balance.
+ await page.addInitScript(()=>{
+  localStorage.setItem("@StellarWalletsKit/selectedModuleId","albedo");
+  let stored=localStorage.getItem("test-key")??"old",open="",backedUp:string|null=null;
+  const save=(k:string)=>{stored=k;localStorage.setItem("test-key",k);};
+  (window as unknown as {__stealthbridgePrivateClient:unknown}).__stealthbridgePrivateClient={
+   network:"testnet",
+   async connectSigner(walletId:string,signer:{address:string}){if(!stored)save("new");open=stored;return {walletId,walletName:"Albedo",address:signer.address,signMessage:false,signAuthEntry:true,keySource:"device-key",hardware:false};},
+   async sync(){return {syncedThroughLedger:6100000,newReceipts:0};},
+   async balances(){return {public:[],private:[{asset:"EURC",amount:open==="old"?"7.5":"0"}],syncedThroughLedger:6100000};},
+   async receipts(){return [];},
+   async lastBackupAt(){return backedUp;},
+   async backupKeys(){backedUp=new Date().toISOString();return new Blob([JSON.stringify({key:stored})],{type:"application/json"});},
+   async restoreKeys(file:Blob,passphrase:string){if(passphrase!=="a long passphrase 123")throw Object.assign(new Error("wrong"),{code:"INVALID_INPUT",message:"Wrong passphrase, or the backup file is damaged."});save(JSON.parse(await file.text()).key);},
+   async forgetKeys(){save("");open="";},
+  };
+ });
+ await page.goto("/app/settings/security");
+ const keys=page.locator("#keys").last();
+ await keys.getByRole("button",{name:"Unlock private balance"}).click();
+ await keys.getByRole("button",{name:"Download backup"}).click();
+ const dl=page.waitForEvent("download");
+ await keys.getByLabel("Passphrase").fill("a long passphrase 123");
+ await keys.getByRole("button",{name:"Encrypt and download"}).click();
+ const backup=await (await dl).path();
+ await keys.getByRole("button",{name:"Remove private keys from this device"}).click();
+ await keys.getByRole("button",{name:"Remove from this device"}).click();
+ await expect(keys.getByRole("status")).toContainText("were removed from this device");
+ // A new device: unlocking makes a new, empty key until the backup is restored.
+ await page.reload();
+ await keys.getByRole("button",{name:"Unlock private balance"}).click();
+ await keys.getByRole("button",{name:"Restore from backup"}).click();
+ await keys.getByLabel("Backup file").setInputFiles(backup);
+ await keys.getByLabel("Passphrase").fill("a long passphrase 123");
+ await keys.getByRole("button",{name:"Restore",exact:true}).click();
+ await expect(keys.getByTestId("restored-balance")).toContainText("Your private balance: 7.5 EURC");
+ await expect(keys.getByRole("link",{name:"How to recover your account"})).toHaveAttribute("href","/recovery");
+});
+
+test("the recovery page says what to do for each kind of account and what can't be recovered",async({page})=>{
+ await page.goto("/login");
+ await page.getByRole("link",{name:"Recover your account"}).click();
+ await expect(page.getByRole("heading",{name:"Recover your account",level:1})).toBeVisible();
+ for(const name of ["I use a wallet that signs messages","My wallet can't sign messages","I use a passkey"])await expect(page.getByRole("heading",{name})).toBeVisible();
+ await expect(page.getByText("Without the backup file and the old device, those private funds can't be recovered.")).toBeVisible();
+ await expect(page.locator("main").last()).not.toContainText(/soroban|xdr|groth16|nullifier/i);
+});

@@ -134,7 +134,7 @@ test("settings: four short pages, each answering one question",async({page})=>{
  await page.getByRole("button",{name:"Save",exact:true}).click();
  await expect(page.getByText("Saved",{exact:true})).toBeVisible();
  expect(saved).toEqual({display_name:"Ada L",use_case:"both",residence_country:"NG"});
- await expect(page.getByRole("button",{name:"Switch wallet"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Switch account"})).toBeVisible();
  await expect(page.getByRole("button",{name:"Sign out",exact:true}).first()).toBeVisible();
  // Security and recovery: private keys exist only after the wallet unlocks them on this device.
  await tabs.getByRole("link",{name:"Security and recovery"}).click();

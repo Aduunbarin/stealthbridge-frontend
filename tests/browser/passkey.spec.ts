@@ -165,6 +165,28 @@ async function openWithBackup(page: Page, file: string, passphrase = PASS) {
   await form.getByRole("button", { name: "Open my account" }).click();
 }
 
+const RECOVERY_PASS = "recovery passphrase 456";
+/** Make the separate recovery key; returns its downloaded file. */
+async function saveRecoveryKey(page: Page) {
+  const form = page.getByTestId("make-recovery-key");
+  await form.getByLabel("Passphrase for the recovery key file").fill("short");
+  await form.getByRole("button", { name: "Make and download the recovery key" }).click();
+  await expect(form.getByRole("alert")).toContainText("at least 12 characters");
+  await expect(page.getByRole("button", { name: "Create a passkey" })).toBeDisabled();
+  const dl = page.waitForEvent("download");
+  await form.getByLabel("Passphrase for the recovery key file").fill(RECOVERY_PASS);
+  await form.getByRole("button", { name: "Make and download the recovery key" }).click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/^stealthbridge-recovery-key-.*\.json$/);
+  return file.path();
+}
+async function openRecoveryFile(page: Page, file: string, passphrase = RECOVERY_PASS) {
+  const form = page.getByTestId("open-recovery-key");
+  await form.getByLabel("Recovery key file").setInputFiles(file);
+  await form.getByLabel("Recovery key passphrase").fill(passphrase);
+  await form.getByRole("button", { name: "Open the recovery key" }).click();
+}
+
 test.describe("relay token route (session, origin, body limits)", () => {
   const route = "/api/relay/tokens";
   const ok = { keyId: "0123456789abcdef", blinded: ["ab".repeat(256)] };
@@ -423,6 +445,79 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page.getByText(account)).toBeVisible();
   });
 
+  test("a separate recovery key: its file is required, the wallet isn't the guardian, and a reload asks for the file", async ({ page }) => {
+    const chain = await fakeStellar(page);
+    await page.exposeFunction("__chainAdd", (r: Parameters<typeof chain.add>[0]) => chain.add(r));
+    await authenticator(page, true);
+    await standIns(page);
+    const wallet = await signIn(page, BASE);
+    await page.goto(`${BASE}/app/passkey/new`);
+    await expect(page.getByRole("radio", { name: /Use my connected wallet/ })).toBeChecked();
+    await page.getByRole("radio", { name: /Use a separate recovery key/ }).check();
+    const file = await saveRecoveryKey(page);
+    await page.getByRole("button", { name: "Create a passkey" }).click();
+    await expect(page.getByRole("button", { name: "Create the account" })).toBeEnabled();
+    // The key is only in the file: after a reload the app has to be given it again.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Create the account" })).toHaveCount(0);
+    await openRecoveryFile(page, file, "not the passphrase");
+    await expect(page.getByTestId("open-recovery-key").getByRole("alert")).toBeVisible();
+    await openRecoveryFile(page, file);
+    await page.getByRole("button", { name: "Create the account" }).click();
+    await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+    const guardian = [...chain.accounts.values()][0]!.guardian;
+    expect(guardian).toMatch(/^G[A-Z2-7]{55}$/);
+    expect(guardian).not.toBe(wallet);
+    await page.goto(`${BASE}/app/settings/security`);
+    await expect(page.locator("#passkey").last()).toContainText("a separate recovery key in a file you saved");
+    expect(await cspViolations(page)).toEqual([]);
+  });
+
+  test("no wallet: create with a passkey, sign in again, then lose the passkey and recover with the two files", async ({ page }) => {
+    const chain = await fakeStellar(page);
+    await page.exposeFunction("__chainAdd", (r: Parameters<typeof chain.add>[0]) => chain.add(r));
+    const cdp = await authenticator(page, false);
+    await standIns(page);
+    await page.goto(`${BASE}/login`);
+    await page.getByRole("link", { name: "Use only a passkey" }).click();
+    await page.getByRole("button", { name: "Create a new account" }).click();
+    const recoveryFile = await saveRecoveryKey(page);
+    await page.getByRole("button", { name: "Create a passkey" }).click();
+    // Signed in by the server with the passkey's own sign-in key; the rest of the setup follows.
+    await expect(page).toHaveURL(`${BASE}/app/passkey/new`);
+    const backup = await backupStep(page);
+    await page.getByRole("button", { name: "Create the account" }).click();
+    await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+    const account = [...chain.accounts.keys()][0]!;
+    const before = Buffer.from(chain.accounts.get(account)!.keyData);
+
+    // Signed out: the passkey signs back in on this device.
+    await page.context().clearCookies();
+    await page.goto(`${BASE}/login/passkey`);
+    await page.getByRole("button", { name: "Sign in with my passkey" }).click();
+    await expect(page).toHaveURL(`${BASE}/app`);
+    await page.getByRole("button", { name: "Open private balance" }).first().click();
+    await expect(page.getByTestId("private-balances")).toBeVisible();
+    expect(await calls(page)).toContain(`connectPasskey:${account}`);
+
+    // A new device without the passkey.
+    await page.context().clearCookies();
+    await page.goto("about:blank");
+    await cdp.send("Storage.clearDataForOrigin", { origin: BASE, storageTypes: "indexeddb,local_storage,cache_storage" });
+    await cdp.send("WebAuthn.clearCredentials", { authenticatorId });
+    await page.goto(`${BASE}/recovery`);
+    await openRecoveryFile(page, recoveryFile);
+    await page.getByLabel("Private key backup file").setInputFiles(backup);
+    await page.getByLabel("Backup passphrase").fill(PASS);
+    await page.getByRole("button", { name: "Create a new passkey and recover" }).click();
+    await expect(page).toHaveURL(`${BASE}/app`);
+    expect(Buffer.from(chain.accounts.get(account)!.keyData).equals(before)).toBe(false);
+    await page.getByRole("button", { name: "Open private balance" }).first().click();
+    await expect(page.getByTestId("private-balances")).toBeVisible();
+    expect(await calls(page)).toContain(`connectPasskey:${account}`);
+    expect(await cspViolations(page)).toEqual([]);
+  });
+
   test("Settings: without an account on this device it points to creating or opening one", async ({ page }) => {
     await standIns(page);
     await signIn(page, BASE);
@@ -430,15 +525,18 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
     await expect(page.locator("#passkey").last().getByRole("link", { name: /Create or open a passkey account/ })).toHaveAttribute("href", "/app/passkey/new");
   });
 
-  test("a new device: a passkey that gives the keys needs no backup; another wallet's account is refused", async ({ page }) => {
+  test("a new device: a passkey that gives the keys needs no backup, whichever wallet is signed in", async ({ page }) => {
     const { cdp, account } = await accountOnChain(page, true);
     await newDevice(page, cdp);
     await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
     await page.getByText("Details", { exact: true }).click();
     await expect(page.getByText(account)).toBeVisible();
+    // Another wallet signs in: holding the passkey is what makes the account theirs, and Settings says the wallet can't replace it.
     await signIn(page, BASE);
     await newDevice(page, cdp);
-    await expect(page.getByRole("alert").filter({ hasText: "doesn't match the account" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Your passkey account is ready/ })).toBeVisible();
+    await page.goto(`${BASE}/app/settings/security`);
+    await expect(page.locator("#passkey").last()).toContainText("Not the wallet you signed in with");
   });
 
   test("a new device without PRF opens the account with the backup file", async ({ page }) => {

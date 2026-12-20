@@ -1,9 +1,11 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, KeyRound, Loader2, ShieldCheck, Wallet } from "lucide-react";
 import { canonicalStellarAccountAddress } from "@/lib/stellar-address";
 import { validAccountDestination, type AccountDestination } from "@/lib/account-destination";
+import { signInAs } from "@/lib/sign-in";
 import { rememberWallet } from "@/lib/wallet-memory";
 import { TESTNET_PASSPHRASE, connectStellarWallet, proveAccountControl, walletNetwork, type WalletError } from "@/lib/stellar-wallets";
 
@@ -26,26 +28,8 @@ export function WalletSignIn({ destination }: { destination: AccountDestination 
       if (!address) throw Error("Sign in with a regular Stellar account (G…). Contract and muxed addresses can't sign in.");
       const network = await walletNetwork();
       if (network && network !== TESTNET_PASSPHRASE) throw Error(`Switch ${wallet} to Stellar Testnet, then try again.`);
-      setStep("Preparing a secure sign-in request");
-      const challengeResponse = await fetch("/api/auth/challenge", {
-        method: "POST", credentials: "same-origin", cache: "no-store",
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ address }),
-      });
-      if (!challengeResponse.ok) {
-        if (challengeResponse.status === 503) throw Error("Secure sign-in is not configured on this deployment yet.");
-        throw Error("Unable to request a secure sign-in challenge.");
-      }
-      const challenge: unknown = await challengeResponse.json();
-      const c = challenge as { message?: unknown; transaction?: unknown };
-      if (typeof c?.message !== "string" || typeof c?.transaction !== "string") throw Error("An invalid sign-in challenge was returned.");
       // Proves control of the account only: no payment, transfer or executable transaction is requested.
-      const proof = await proveAccountControl(address, { message: c.message, transaction: c.transaction }, setStep);
-      setStep("Verifying your signature");
-      const verified = await fetch("/api/auth/verify", {
-        method: "POST", credentials: "same-origin", cache: "no-store",
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ address, ...proof }),
-      });
-      if (!verified.ok) throw Error("The sign-in proof could not be verified. Please try again.");
+      const proof = await signInAs(address, (c) => proveAccountControl(address, c, setStep), setStep);
       rememberWallet({ address, name: wallet, signsMessages: "signature" in proof });
       // The passkey path starts with the wallet sign-in (the wallet becomes the recovery key), then creates the account.
       const next: AccountDestination = path === "passkey" ? "/app/passkey/new" : destination;
@@ -74,7 +58,8 @@ export function WalletSignIn({ destination }: { destination: AccountDestination 
           {pending && path === "passkey" ? <Loader2 size={17} className="sb-spin" aria-hidden /> : <KeyRound size={17} aria-hidden />}
           {pending && path === "passkey" ? "Signing you in…" : "Create an account with a passkey"}
         </button>
-        <p className="m-0 text-sm text-ink-2" data-testid="passkey-path-note">A passkey on this device becomes your payment key. You still connect a Stellar wallet first: it becomes your recovery key, approves the account once, and is how you sign in to StealthBridge.</p>
+        <p className="m-0 text-sm text-ink-2" data-testid="passkey-path-note">A passkey on this device becomes your payment key. You connect a Stellar wallet first: it is how you sign in, and it can be your recovery key.</p>
+        <p className="m-0 text-sm text-ink-2">No wallet? <Link className="font-semibold text-mint underline-offset-4 hover:underline" href="/login/passkey">Use only a passkey</Link>. New device or lost keys? <Link className="font-semibold text-mint underline-offset-4 hover:underline" href="/recovery">Recover your account</Link>.</p>
       </div>
       {step ? <p role="status" className="text-[15px] text-ink-2">{step}…</p> : null}
       {error ? <div role="alert" className="sb-alert access-error" data-tone="danger">{error}</div> : null}
