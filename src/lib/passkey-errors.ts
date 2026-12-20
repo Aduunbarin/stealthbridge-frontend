@@ -30,6 +30,7 @@ export function accountErrorMessage(e: unknown, context: "create" | "restore" | 
     case "RELAY_UNAVAILABLE": return `The StealthBridge service that pays the network fee isn't available right now. ${noun} Try again in a few minutes.`;
     case "RELAY_REFUSED": return `StealthBridge refused to sponsor this transaction. ${noun}`;
     case "RELAY_RATE_LIMITED": return `StealthBridge's fee service is busy or at its limit. ${noun} Try again later.`;
+    case "RELAY_TOKENS_EMPTY": return `This device has no relay tokens ready. ${noun} Try again in a minute.`;
     case "KEYS_MISSING": return context === "restore"
       ? "This passkey can't recreate your private keys on this device. Open the account with your backup file instead. Nothing was changed."
       : `This device doesn't have this account's private keys. ${noun} Open the account with your backup file first.`;

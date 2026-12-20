@@ -13,8 +13,7 @@ flowchart TB
   subgraph V["App server on Vercel"]
     AU["api/auth<br/>wallet sign-in, session cookie"]:::server
     AC["api/account, api/business<br/>check session, sign for the backend"]:::server
-    RE["api/relay/private<br/>hides the sender"]:::server
-    OZ["api/account/smart-accounts/oz/relay<br/>passkey account fees"]:::server
+    RE["api/relay/tokens<br/>has blinded tokens signed"]:::server
     ST["public/spp<br/>pinned engine files"]:::server
   end
   B["StealthBridge backend"]:::server
@@ -25,13 +24,13 @@ flowchart TB
   PA --> SDK
   UI -->|"signed challenge"| AU
   UI --> AC
-  SDK -->|"transaction and proof"| RE
-  PA -->|"signed deployment or deposit"| OZ
+  SDK -->|"signed in: blinded values"| RE
+  SDK -->|"not signed in: token, transaction and proof"| B
+  PA -->|"not signed in: token, deployment or deposit"| B
   ST -->|"checked against pinned hashes"| SDK
   SDK -->|"submit, read events"| S
   AC --> B
   RE --> B
-  OZ --> B
   classDef device fill:#80f6db,stroke:#031419,color:#031419
   classDef public fill:#ffd9a0,stroke:#031419,color:#031419
   classDef server fill:#dfe9ec,stroke:#031419,color:#031419
@@ -59,7 +58,7 @@ Main navigation holds only Home, Send, Receive, Activity and Business.
 - `src/app/api/account/*`: BFF handlers that check the session and origin, then call the backend with an HMAC-signed request for that account.
 - `src/app/api/public/*recipient*`: existence checks for a recipient address.
 
-- `src/app/api/relay/private/[action]`, `src/app/api/account/smart-accounts/oz/relay`: the two relay calls, for signed-in sessions only.
+- `src/app/api/relay/tokens`: has anonymous relay tokens signed for a signed-in session, blinded so the server can't recognise them later. The page spends them straight at the backend's two relays, without the session (`src/lib/private-payments.ts`).
 
 ## Client side
 

@@ -13,10 +13,11 @@
  */
 import type {
   Balances, MoveProgressEvent, MoveReceipt, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner,
-  WalletCapabilities,
+  RelayTokens, WalletCapabilities,
 } from "@stealthbridge/sdk/private";
 import upstreamDeployment from "@/lib/spp/deployments.testnet.json";
 import previousDeploymentFile from "@/lib/spp/previous-deployment.testnet.json";
+import { API_BASE } from "@/lib/status";
 import { previousDeploymentFrom, type PreviousDeploymentFile } from "@/lib/previous-deployment";
 
 export type { Balances, MoveProgressEvent, MoveReceipt, OperationOptions, PrivateErrorCode, ProgressEvent, Receipt, ShieldedAddress, StellarSigner, WalletCapabilities };
@@ -33,10 +34,10 @@ export const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
  * that needs older history gets HISTORY_UNAVAILABLE. See stealthbridge-backend/indexer.
  */
 export const BOOTNODE_URL = process.env.NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL?.trim() || undefined;
-/** The hidden-sender relay (BFF route for the backend's /v1/relay/private). */
-export const RELAY_URL = "/api/relay/private";
-/** The account relay (BFF route for the backend's /v1/account/smart-accounts/oz/relay): pays the fee of a passkey account's deployment and deposits. */
-export const ACCOUNT_RELAY_URL = "/api/account/smart-accounts/oz/relay";
+/** The hidden-sender relay, on the backend's own origin: the session cookie never goes there. */
+export const RELAY_URL = `${API_BASE}/v1/relay/private`;
+/** The account relay, also without the session: pays the fee of a passkey account's deployment and deposits. */
+export const ACCOUNT_RELAY_URL = `${API_BASE}/v1/account/smart-accounts/oz/relay`;
 /** Where scripts/spp-assets.mjs puts the upstream client. */
 export const SPP_BASE = "/spp/";
 /**
@@ -116,6 +117,27 @@ export function warmPrivateEngine(onProgress?: (done: number, total: number) => 
   return warmPromise;
 }
 
+let tokens: Promise<RelayTokens> | null = null;
+
+/** This browser's anonymous relay tokens: signed for the session by /api/relay/tokens, spent without it. */
+export function relayTokens(): Promise<RelayTokens> {
+  tokens ??= import("@stealthbridge/sdk/private").then((sdk) =>
+    sdk.createRelayTokens({ keyUrl: `${API_BASE}/v1/relay/tokens/key`, issueUrl: "/api/relay/tokens" }));
+  tokens.catch(() => { tokens = null; });
+  return tokens;
+}
+
+/**
+ * Gets relay tokens in the background when this device runs low. Called when
+ * the private balance is opened, not around a payment: a token fetched just
+ * before it is spent is easier to connect to the sign-in. A failure is not
+ * shown; a payment that then has no token says so.
+ */
+export async function topUpRelayTokens(): Promise<void> {
+  if (localTestHost() && window.__stealthbridgePrivateClient) return;
+  await relayTokens().then((t) => t.refill()).catch(() => undefined);
+}
+
 let clientPromise: Promise<AppPrivateClient> | null = null;
 
 /** The client for this browser tab, created on first use. Browser only. */
@@ -142,6 +164,7 @@ export function privateClient(): Promise<AppPrivateClient> {
       // Every file of the upstream client is checked against the SDK's pinned hashes before it runs.
       upstreamBaseUrl: SPP_BASE,
       ...(BOOTNODE_URL ? { bootnodeUrl: BOOTNODE_URL } : {}),
+      relayTokens: await relayTokens(),
       relayUrl: RELAY_URL,
       accountRelayUrl: ACCOUNT_RELAY_URL,
       ...(CURRENT_STORAGE_DIRECTORY ? { storageDirectory: CURRENT_STORAGE_DIRECTORY } : {}),
@@ -169,6 +192,7 @@ export function privateErrorMessage(e: unknown): string {
     case "RELAY_UNAVAILABLE": return "The relay that hides your address isn't available right now. Nothing was sent.";
     case "RELAY_REFUSED": return "The relay that hides your address refused this payment. Nothing was sent.";
     case "RELAY_RATE_LIMITED": return "The relay that hides your address is busy or at its limit. Nothing was sent. Try again later.";
+    case "RELAY_TOKENS_EMPTY": return "This device has no relay tokens ready, and the relay needs one to hide your address. Nothing was sent. We're getting more: try again in a minute.";
     case "HISTORY_MISMATCH": return "The payment history this device received doesn't match what the private pool published on Stellar, so we've paused your private balance and payments here. Nothing was sent, and your funds in the pool are unaffected. Try again later.";
     case "HISTORY_UNAVAILABLE": return "This device needs older payment history to catch up, and the history service isn't available right now. Nothing was sent. Try again later.";
     case "ARTIFACT_MISMATCH": return "The private payment engine this page received isn't the version we checked, so it wasn't started. Nothing was signed or sent. Reload the page. If this happens again, don't pay from this device or network for now.";

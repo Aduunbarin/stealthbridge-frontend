@@ -34,7 +34,7 @@ export function useHideSender() {
 
 /** The SDK's relay failures: the app asks before sending from the user's own address. */
 export const isRelayFailure = (code: string | null | undefined) =>
-  code === "RELAY_UNAVAILABLE" || code === "RELAY_REFUSED" || code === "RELAY_RATE_LIMITED";
+  code === "RELAY_UNAVAILABLE" || code === "RELAY_REFUSED" || code === "RELAY_RATE_LIMITED" || code === "RELAY_TOKENS_EMPTY";
 
 export function HideSenderToggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (

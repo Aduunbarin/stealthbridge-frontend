@@ -13,7 +13,7 @@
  * Stellar.
  */
 import type { PasskeyAccount, PasskeyAccountRecord, PasskeyBackupInput } from "@stealthbridge/sdk/passkey";
-import { ACCOUNT_RELAY_URL, TESTNET_PASSPHRASE, TESTNET_RPC_URL, type StellarSigner } from "./private-payments";
+import { ACCOUNT_RELAY_URL, TESTNET_PASSPHRASE, TESTNET_RPC_URL, relayTokens, type StellarSigner } from "./private-payments";
 
 export type AccountMode = "wallet" | "passkey";
 
@@ -117,9 +117,13 @@ export async function keyBackup(record: PasskeyAccountRecord, passphrase: string
 /** Step 3: the guardian wallet approves once, the relay pays the fee, and the SDK reads the account back from Stellar. */
 export async function deployAccount(record: PasskeyAccountRecord, guardian: StellarSigner): Promise<void> {
   const s = await sdk();
-  const done = hooks()?.deploy
-    ? await hooks()!.deploy!(record)
-    : await s.deployPasskeyAccount(record, { guardian, rpc: s.stellarRpc(TESTNET_RPC_URL), relay: s.accountRelay(ACCOUNT_RELAY_URL) });
+  const deploy = async () => {
+    const tokens = await relayTokens();
+    // Before the wallet is asked, so a missing token doesn't waste an approval.
+    await tokens.refill();
+    return s.deployPasskeyAccount(record, { guardian, rpc: s.stellarRpc(TESTNET_RPC_URL), relay: s.accountRelay(ACCOUNT_RELAY_URL, { tokens }) });
+  };
+  const done = hooks()?.deploy ? await hooks()!.deploy!(record) : await deploy();
   if (done.address !== record.address) throw Object.assign(new Error("address"), { code: "ACCOUNT_MISMATCH" });
   markDeployed(record.address);
 }

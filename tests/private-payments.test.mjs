@@ -11,7 +11,8 @@ const deployment = JSON.parse(await read("src/lib/spp/deployments.testnet.json")
 
 test("the upstream client version is the one the SDK is pinned to", () => {
   assert.equal(pkg.dependencies["stellar-private-payments"], sdk.UPSTREAM_PIN.version);
-  assert.match(pkg.dependencies["@stealthbridge/sdk"], /^\^\d+\.\d+\.\d+$/, "a stable SDK range, never a prerelease");
+  // Until 0.5.0 is released the app may pin one exact 0.5.0 beta (owner decision 2026-12-20). After that: a stable range only.
+  assert.match(pkg.dependencies["@stealthbridge/sdk"], /^(\^\d+\.\d+\.\d+|0\.5\.0-beta\.\d+)$/, "a stable SDK range, or one exact 0.5.0 beta");
 });
 
 test("the vendored deployment is upstream's at the pinned commit, with the EURC pool", () => {

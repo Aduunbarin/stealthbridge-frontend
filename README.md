@@ -141,7 +141,7 @@ BFF routes in `src/app/api/`:
 | `account/profile`, `account/directory` | Profile preferences; organisations you belong to |
 | `account/business-onboarding`, `account/team-invites`, `account/organizations/[id]/team` | Business registration, invitations, team |
 | `account/beneficiaries` | Saved recipients |
-| `account/smart-accounts/oz/relay` | Fee relay for OpenZeppelin passkey accounts (Phase 1b) |
+| `relay/tokens` | Anonymous tokens for the relays, which the page then calls without its session |
 | `public/classic-recipient/[address]`, `public/recipient/[address]` | Does this Stellar account or contract exist? Never ownership |
 
 ## Project layout
