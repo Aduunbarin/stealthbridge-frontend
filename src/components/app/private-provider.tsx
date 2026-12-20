@@ -112,16 +112,18 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
   }, [exclusive]);
 
   const unlock = useCallback(async () => {
-    setStatus({ state: "unlocking" });
+    // "Approve in your wallet" only once the wallet is asked.
+    setStatus({ state: "unlocking", step: "Preparing…" });
     try {
       // Progress from downloads still finishing after another failed must not overwrite the error.
       let warming = true;
       try {
         await warmPrivateEngine((done, total) => {
           if (!warming) return;
-          setStatus(done < total ? { state: "unlocking", step: `Downloading the private payment engine (${done} of ${total})…` } : { state: "unlocking" });
+          setStatus(done < total ? { state: "unlocking", step: `Downloading the private payment engine (${done} of ${total})…` } : { state: "unlocking", step: "Checking the private payment engine…" });
         });
       } finally { warming = false; }
+      setStatus({ state: "unlocking" });
       const c = await privateClient();
       let caps: WalletCapabilities;
       if (mode === "passkey") {

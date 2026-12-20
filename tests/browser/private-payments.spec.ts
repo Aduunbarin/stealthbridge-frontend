@@ -129,7 +129,7 @@ test("unlock downloads the private payment engine first and says so (slow connec
  await signIn(page);
  await page.goto("/app");
  await page.getByRole("button",{name:"Unlock private balance"}).first().click();
- await expect(page.getByText(/Downloading the private payment engine \(\d of 6\)/).first()).toBeVisible();
+ await expect(page.getByText(/Downloading the private payment engine \(\d+ of \d+\)/).first()).toBeVisible();
  await expect(page.getByText("No private funds yet")).toBeVisible();
 });
 
@@ -146,6 +146,10 @@ test("an upstream worker timeout says the connection was too slow, not 'Somethin
 test("an engine file that fails to download is a clear network error, and Unlock can be retried",async({page})=>{
  await withFakeClient(page);
  let fail=true;
+ const wasm:string[]=[];
+ page.on("request",r=>{if(r.url().endsWith(".wasm")&&r.url().includes("/spp/"))wasm.push(r.url());});
+ // Still arriving when Unlock is pressed again: the retry must join it, not start over.
+ await page.route("**/spp/dist/workers/prover-worker-module_bg.wasm",async r=>{await new Promise(ok=>setTimeout(ok,3000));await r.continue();});
  await page.route("**/spp/dist/workers/storage-worker-module.js",async r=>{if(fail){fail=false;await r.fulfill({status:503,body:""});}else await r.continue();});
  await signIn(page);
  await page.goto("/app");
@@ -153,6 +157,33 @@ test("an engine file that fails to download is a clear network error, and Unlock
  await expect(page.getByTestId("unlock-private").first().getByRole("alert")).toContainText("Stellar Testnet didn't answer");
  await page.getByRole("button",{name:"Unlock private balance"}).first().click();
  await expect(page.getByText("No private funds yet")).toBeVisible();
+ expect(wasm.filter(u=>u.includes("/prover-worker-module_bg.wasm"))).toHaveLength(1);
+});
+
+test("a changed engine file is refused before the wallet is asked for anything",async({page})=>{
+ await withFakeClient(page);
+ await page.route("**/spp/dist/workers/prover-worker-module.js",async r=>{const res=await r.fetch();await r.fulfill({response:res,body:await res.text()+"\n//"});});
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ const alert=page.getByTestId("unlock-private").first().getByRole("alert");
+ await expect(alert).toContainText("isn't the version we checked, so it wasn't started. Nothing was signed or sent.");
+ await expect(page.getByText("No private funds yet")).toHaveCount(0);
+});
+
+test("a second visit downloads no engine file again",async({page})=>{
+ await withFakeClient(page);
+ await signIn(page);
+ const unlock=async()=>{
+  await page.goto("/app");
+  await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+  await expect(page.getByText("No private funds yet")).toBeVisible();
+ };
+ await unlock();
+ const again:string[]=[];
+ page.on("request",r=>{if(r.url().includes("/spp/"))again.push(r.url());});
+ await unlock();
+ expect(again).toEqual([]);
 });
 
 test("adding funds shows honest progress and a receipt only after confirmation",async({page})=>{

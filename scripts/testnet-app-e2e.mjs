@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Private payment through the real app UI against Stellar Testnet.
 //
-//   npm run build && STEALTHBRIDGE_WEB_SESSION_SECRET=$(openssl rand -hex 48) STEALTHBRIDGE_API_URL= \
+//   NEXT_PUBLIC_STEALTHBRIDGE_BOOTNODE_URL=https://stealthbridge-backend.vercel.app/v1/history npm run build
+//   STEALTHBRIDGE_WEB_SESSION_SECRET=$(openssl rand -hex 48) STEALTHBRIDGE_API_URL= \
 //     npm run start -- --hostname 127.0.0.1 --port 3200 &
 //   SENDER_SECRET=$(stellar keys show sb_usdc_test) RECIPIENT_SECRET=$(stellar keys show sb_usdc_test2) \
 //     node scripts/testnet-app-e2e.mjs [--asset USDC] [--base http://127.0.0.1:3200]
@@ -59,16 +60,31 @@ async function confirm(page, step) {
     receipt.waitFor({ timeout: 300_000 }),
     failure.waitFor({ timeout: 300_000 }).then(async () => { throw new Error(`${step}: ${await failure.first().innerText()}`); }),
   ]);
-  const href = await receipt.getByRole("link").getAttribute("href");
+  await receipt.locator("summary").click(); // the transaction is behind Details
+  const href = await receipt.getByRole("link").first().getAttribute("href");
   const tx = href.split("/").pop();
   hashes.push({ step, tx });
   console.log(`${step} ${tx} (${Math.round((Date.now() - t0) / 1000)} s)`);
 }
 
+// The relay needs the backend and its secret, which a local server has not: send from the wallet's own address.
+const showSender = (page) => page.getByRole("checkbox", { name: /Hide my address/ }).uncheck({ force: true });
+
 async function unlock(page) {
   const button = page.getByRole("button", { name: "Unlock private balance" }).first();
   if (await button.isVisible()) await button.click();
-  await page.getByTestId("unlock-private").first().waitFor({ state: "detached", timeout: 120_000 }).catch(() => undefined);
+  const panel = page.getByTestId("unlock-private").first();
+  const t0 = Date.now();
+  let last = "";
+  while (await panel.count()) {
+    const now = (await panel.innerText({ timeout: 1_000 }).catch(() => "")).split("\n").slice(1).join(" ").trim();
+    if (last && now === "Unlock private balance") throw new Error("unlock failed: see the browser error above");
+    if (now && now !== last) console.log(`  unlock ${Math.round((Date.now() - t0) / 1000)} s: ${last = now}`);
+    if (await panel.getByRole("alert").count()) throw new Error(`unlock failed: ${now}`);
+    if (Date.now() - t0 > 240_000) throw new Error(`unlock not finished after 240 s: ${last}`);
+    await page.waitForTimeout(500);
+  }
+  console.log(`  unlocked in ${Math.round((Date.now() - t0) / 1000)} s`);
 }
 
 const browser = await chromium.launch();
@@ -78,7 +94,7 @@ try {
 
   await page.goto(`${BASE}/app/shield`);
   await page.getByRole("radio", { name: new RegExp(ASSET) }).check({ force: true });
-  await page.getByRole("textbox", { name: new RegExp(`How much test ${ASSET}`) }).fill("1");
+  await page.getByRole("textbox", { name: new RegExp(`How much test ${ASSET}`) }).fill("0.6");
   await page.getByRole("button", { name: "Continue" }).click();
   await unlock(page);
   await page.getByRole("button", { name: "Approve in your wallet" }).click();
@@ -90,13 +106,15 @@ try {
   await page.getByRole("radio", { name: new RegExp(ASSET) }).check({ force: true });
   await page.getByRole("textbox", { name: "How much?" }).fill("0.5");
   await page.getByRole("button", { name: "Continue" }).click();
+  await showSender(page);
   await page.getByRole("button", { name: "Approve and send privately" }).click();
   await confirm(page, "private-send");
 
   await page.goto(`${BASE}/app/withdraw`);
   await unlock(page);
   await page.getByRole("radio", { name: new RegExp(ASSET) }).check({ force: true });
-  await page.getByRole("textbox", { name: new RegExp(`How much ${ASSET}`) }).fill("0.2");
+  await page.getByRole("textbox", { name: new RegExp(`How much ${ASSET}`) }).fill("0.1");
+  await showSender(page);
   await page.getByRole("button", { name: "Approve in your wallet" }).click();
   await confirm(page, "withdraw");
 

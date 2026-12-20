@@ -30,7 +30,11 @@ export function accountErrorMessage(e: unknown, context: "create" | "restore" | 
     case "RELAY_UNAVAILABLE": return `The StealthBridge service that pays the network fee isn't available right now. ${noun} Try again in a few minutes.`;
     case "RELAY_REFUSED": return `StealthBridge refused to sponsor this transaction. ${noun}`;
     case "RELAY_RATE_LIMITED": return `StealthBridge's fee service is busy or at its limit. ${noun} Try again later.`;
-    case "KEYS_MISSING": return "This passkey can't recreate your private keys on this device. They come from a passkey that supports it, or from your backup file, and restoring a backup into a passkey account isn't available in this version yet. Nothing was changed.";
+    case "KEYS_MISSING": return context === "restore"
+      ? "This passkey can't recreate your private keys on this device. Open the account with your backup file instead. Nothing was changed."
+      : `This device doesn't have this account's private keys. ${noun} Open the account with your backup file first.`;
+    case "ACCOUNT_NOT_FOUND": return "We couldn't find an account for this passkey on Stellar. If it replaced an earlier passkey, enter the account's address and your backup file. Nothing was changed.";
+    case "INVALID_INPUT": return (e as { message?: string }).message || `Check the details and try again. ${noun}`;
     case "NETWORK": return `Stellar Testnet didn't answer. ${noun}`;
     case "UNSUPPORTED_WALLET": return `Your wallet can't approve this step (it needs to sign an authorisation). ${noun} Try another Stellar wallet as your recovery wallet.`;
     default: break;

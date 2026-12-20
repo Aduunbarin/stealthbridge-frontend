@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
 import { sppAssetPolicy } from "./src/lib/csp";
 
-const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string; dependencies: Record<string, string> };
+const version = (file: string) => (JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8")) as { version: string }).version;
 
 /**
  * Pages that build privacy proofs get their own cross-origin isolated agent
@@ -17,7 +17,7 @@ const PROVER_ISOLATION = [{ key: "Document-Isolation-Policy", value: "isolate-an
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Versions sent with privacy-safe error reports (src/lib/error-report.ts).
-  env: { NEXT_PUBLIC_APP_VERSION: pkg.version, NEXT_PUBLIC_SDK_VERSION: pkg.dependencies["@stealthbridge/sdk"] },
+  env: { NEXT_PUBLIC_APP_VERSION: version("./package.json"), NEXT_PUBLIC_SDK_VERSION: version("./node_modules/@stealthbridge/sdk/package.json") },
   async redirects() {
     return [{ source: "/platform", destination: "/developers", permanent: true }];
   },

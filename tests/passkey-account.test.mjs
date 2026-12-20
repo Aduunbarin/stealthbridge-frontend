@@ -30,7 +30,9 @@ test("account errors say nothing was created, and name the fee service when the 
   assert.match(accountErrorMessage(code("RELAY_REFUSED", "refused (X)")), /refused to sponsor/);
   assert.match(accountErrorMessage({ code: -1, message: "User declined" }), /wallet declined/);
   assert.match(accountErrorMessage(code("RELAY_UNAVAILABLE", "The relay isn't available (SESSION_REQUIRED). Nothing was sent.")), /sign-in ended/);
-  assert.match(accountErrorMessage(code("KEYS_MISSING"), "restore"), /backup file/);
+  assert.match(accountErrorMessage(code("KEYS_MISSING"), "restore"), /backup file instead/);
+  assert.match(accountErrorMessage(code("KEYS_MISSING"), "replace"), /wasn't replaced.*backup file first/);
+  assert.match(accountErrorMessage(code("ACCOUNT_NOT_FOUND"), "restore"), /account's address and your backup file/);
   assert.doesNotMatch(accountErrorMessage(new Error("boom")), /boom/);
 });
 

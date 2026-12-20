@@ -12,7 +12,7 @@
  * success: "deployed" is set only after the SDK read the account back from
  * Stellar.
  */
-import type { PasskeyAccount, PasskeyAccountRecord } from "@stealthbridge/sdk/passkey";
+import type { PasskeyAccount, PasskeyAccountRecord, PasskeyBackupInput } from "@stealthbridge/sdk/passkey";
 import { ACCOUNT_RELAY_URL, TESTNET_PASSPHRASE, TESTNET_RPC_URL, type StellarSigner } from "./private-payments";
 
 export type AccountMode = "wallet" | "passkey";
@@ -24,10 +24,6 @@ const sdk = (): Promise<Sdk> => import("@stealthbridge/sdk/passkey");
 export type PasskeyTestHooks = {
   /** Stands in for the on-chain deployment (the real SDK created the passkey). */
   deploy?: (record: PasskeyAccountRecord) => Promise<{ address: string; txHash: string | null; ledger: number | null }>;
-  /** Stands in for the new-device restore (needs Stellar RPC reads). */
-  restore?: () => Promise<PasskeyAccount>;
-  /** Stands in for the guardian's rotation transaction. */
-  rotate?: (record: PasskeyAccountRecord, newKeyData: Uint8Array) => Promise<string>;
 };
 
 declare global {
@@ -52,7 +48,6 @@ export async function passkeyRpId(): Promise<string> {
 
 const modeKey = (guardian: string) => `sb:account-mode:${guardian}`;
 const deployedKey = (account: string) => `sb:passkey-deployed:${account}`;
-const rotatedKey = (account: string) => `sb:passkey-rotated:${account}`;
 const CHANGED = "sb:account-mode-changed";
 
 export function accountMode(guardian: string): AccountMode {
@@ -79,31 +74,31 @@ export async function findAccount(guardian: string): Promise<PasskeyAccountRecor
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
 }
 
-type Rotated = { credentialId: string; publicKey: string };
-function readRotated(account: string): Rotated | null {
-  try {
-    const v = JSON.parse(localStorage.getItem(rotatedKey(account)) ?? "null") as Partial<Rotated> | null;
-    return v && typeof v.credentialId === "string" && typeof v.publicKey === "string" ? { credentialId: v.credentialId, publicKey: v.publicKey } : null;
-  } catch { return null; }
+type OldReplacement = { credentialId?: unknown; publicKey?: unknown };
+
+/**
+ * Before SDK 0.4.0 the app kept a replacement passkey itself, outside the
+ * SDK's record. Move it into the record once (the SDK checks on Stellar that
+ * it is the account's passkey), or deposits would ask for the old passkey.
+ */
+async function adoptOldReplacement(s: Sdk, record: PasskeyAccountRecord): Promise<PasskeyAccountRecord> {
+  const key = `sb:passkey-rotated:${record.address}`;
+  let old: OldReplacement | null = null;
+  try { old = JSON.parse(localStorage.getItem(key) ?? "null") as OldReplacement | null; } catch { /* unreadable: nothing to move */ }
+  if (!old || typeof old.credentialId !== "string" || typeof old.publicKey !== "string") return record;
+  let current = record;
+  if (!record.rotated) {
+    const point = Uint8Array.from(old.publicKey.match(/../g) ?? [], (b) => parseInt(b, 16));
+    current = await s.acceptRotatedPasskey(record, { newKeyData: new Uint8Array([...point, ...s.fromB64url(old.credentialId)]), rpc: s.stellarRpc(TESTNET_RPC_URL) });
+  }
+  localStorage.removeItem(key);
+  return current;
 }
 
-const fromHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
-
-/** Opens a stored account. After a guardian replacement, deposits are signed with the new passkey. */
+/** Opens a stored account. The SDK checks on Stellar that its passkey is the current one before every signature. */
 export async function openAccount(record: PasskeyAccountRecord): Promise<PasskeyAccount> {
   const s = await sdk();
-  const base = await s.openPasskeyAccount(record);
-  const rotated = readRotated(record.address);
-  if (!rotated) return base;
-  const credentialId = s.fromB64url(rotated.credentialId);
-  const keyData = new Uint8Array([...fromHex(rotated.publicKey), ...credentialId]);
-  return {
-    ...base,
-    signAuthEntry: (entryXdr, o) => s.signPasskeyAuthEntry(entryXdr, {
-      account: record.address, keyData, credentialId, profile: base.profile,
-      assert: (challenge) => s.assertPasskey({ rpId: record.rpId, challenge, credentialId }),
-    }, o),
-  };
+  return s.openPasskeyAccount(await adoptOldReplacement(s, record), { rpc: s.stellarRpc(TESTNET_RPC_URL) });
 }
 
 export type Created = { record: PasskeyAccountRecord; backupRequired: boolean };
@@ -111,10 +106,7 @@ export type Created = { record: PasskeyAccountRecord; backupRequired: boolean };
 /** Step 1: the passkey prompt. Nothing goes on-chain. */
 export async function createAccount(guardian: string, userName: string): Promise<Created> {
   const s = await sdk();
-  const made = await s.createPasskeyAccount({ guardian, userName, rpId: await passkeyRpId() });
-  // createPasskeyAccount stores the record but doesn't list it; opening it (no prompt) does, so a closed tab can resume.
-  await s.openPasskeyAccount(made.record);
-  return made;
+  return s.createPasskeyAccount({ guardian, userName, rpId: await passkeyRpId() });
 }
 
 /** The encrypted key backup as a file the user saves. */
@@ -132,35 +124,28 @@ export async function deployAccount(record: PasskeyAccountRecord, guardian: Stel
   markDeployed(record.address);
 }
 
-/** New device: pick the passkey, read the account from Stellar. The account must belong to the signed-in wallet. */
-export async function restoreAccount(guardian: string): Promise<PasskeyAccountRecord> {
+/**
+ * New device: pick the passkey, read the account from Stellar. The account
+ * must belong to the signed-in wallet. `backup` is needed when the passkey
+ * can't recreate the private keys here (KEYS_MISSING); `account` when the
+ * passkey doesn't name its account (ACCOUNT_NOT_FOUND).
+ */
+export async function restoreAccount(guardian: string, o: { backup?: PasskeyBackupInput; account?: string } = {}): Promise<PasskeyAccountRecord> {
   const s = await sdk();
-  const account = hooks()?.restore
-    ? await hooks()!.restore!()
-    : await s.restorePasskeyAccount({ rpc: s.stellarRpc(TESTNET_RPC_URL), rpId: await passkeyRpId() });
-  if (account.guardian !== guardian) throw Object.assign(new Error("guardian"), { code: "ACCOUNT_MISMATCH" });
+  const account = await s.restorePasskeyAccount({ rpc: s.stellarRpc(TESTNET_RPC_URL), rpId: await passkeyRpId(), guardian, ...o });
   markDeployed(account.address);
   return account.record;
 }
 
 /**
  * Recovery: a new passkey on this device, and the guardian wallet (one
- * approval, it pays the network fee) replaces the old one on the account.
- * The caller makes the key backup first: the old passkey's keys go with it.
+ * approval, it pays the network fee) replaces the old one on the account. The
+ * private keys stay the same, but the new passkey can't recreate them, so the
+ * caller makes the key backup first. Returns the updated record.
  */
-export async function replacePasskey(record: PasskeyAccountRecord, guardian: StellarSigner): Promise<void> {
+export async function replacePasskey(record: PasskeyAccountRecord, guardian: StellarSigner): Promise<PasskeyAccountRecord> {
   const s = await sdk();
-  const { StrKey } = await import("@stellar/stellar-sdk");
-  // Same user-handle layout as the account's first passkey, so a new device can still find the guardian.
-  const handle = new Uint8Array([1, ...StrKey.decodeEd25519PublicKey(record.guardian), ...crypto.getRandomValues(new Uint8Array(16))]);
-  const created = await s.createPasskey({ rpId: record.rpId, userName: "StealthBridge account", userHandle: handle });
-  created.prf?.fill(0);
-  const newKeyData = new Uint8Array([...created.publicKey, ...created.credentialId]);
-  if (hooks()?.rotate) await hooks()!.rotate!(record, newKeyData);
-  else await s.rotatePasskey({ account: record.address, newKeyData, guardian, rpc: s.stellarRpc(TESTNET_RPC_URL), networkPassphrase: TESTNET_PASSPHRASE });
-  try {
-    localStorage.setItem(rotatedKey(record.address), JSON.stringify({ credentialId: s.b64url(created.credentialId), publicKey: Array.from(created.publicKey, (b) => b.toString(16).padStart(2, "0")).join("") }));
-  } catch { /* the replacement is on Stellar; sign in again to continue */ }
+  return (await s.replacePasskey(await adoptOldReplacement(s, record), { guardian, rpc: s.stellarRpc(TESTNET_RPC_URL) })).record;
 }
 
 export { DAILY_LIMIT_TEXT, accountErrorMessage, passkeyErrorMessage } from "./passkey-errors";
