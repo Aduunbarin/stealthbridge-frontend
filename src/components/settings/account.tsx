@@ -6,6 +6,7 @@ import { Check, Copy, LogOut, Pencil, Wallet } from "lucide-react";
 import { ErrorState } from "@/components/ui/states";
 import { loadCustomerProfile, saveCustomerProfile, type ProfileInput } from "@/lib/account-profile";
 import { usePrivatePayments } from "@/components/app/private-provider";
+import { signedInWithPasskey } from "@/lib/passkey-account";
 import { recallWallet, type WalletMemory } from "@/lib/wallet-memory";
 import { Section } from "@/components/settings/section";
 import { signOut } from "@/components/settings/sign-out";
@@ -86,7 +87,7 @@ export function Account({ address }: { address: string }) {
     <Section id="account" title="Account">
       <DisplayName address={address} />
       <dl className="sb-details !mt-0">
-        <dt>{mode === "passkey" ? "Recovery wallet" : "Wallet"}</dt><dd>{wallet === undefined ? <span className="sb-skeleton inline-block h-5 w-24" /> : wallet ? wallet.name : <span className="text-ink-2">Not recorded on this device. Sign in again to check it.</span>}</dd>
+        <dt>{mode === "passkey" ? "Signed in with" : "Wallet"}</dt><dd>{signedInWithPasskey(address) ? "Your passkey" : wallet === undefined ? <span className="sb-skeleton inline-block h-5 w-24" /> : wallet ? wallet.name : <span className="text-ink-2">Not recorded on this device. Sign in again to check it.</span>}</dd>
         <dt>Address</dt>
         <dd className="flex flex-wrap items-center gap-2">
           <code className="sb-mono sb-break">{address}</code>
@@ -96,7 +97,7 @@ export function Account({ address }: { address: string }) {
         </dd>
       </dl>
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="sb-btn sb-btn-secondary" disabled={busy} onClick={() => void leave()}><Wallet size={16} aria-hidden /> Switch wallet</button>
+        <button type="button" className="sb-btn sb-btn-secondary" disabled={busy} onClick={() => void leave()}><Wallet size={16} aria-hidden /> Switch account</button>
         <button type="button" className="sb-btn sb-btn-ghost" disabled={busy} onClick={() => void leave()}><LogOut size={16} aria-hidden /> Sign out</button>
       </div>
       {error ? <p className="sb-field-error" role="alert">{error}</p> : null}

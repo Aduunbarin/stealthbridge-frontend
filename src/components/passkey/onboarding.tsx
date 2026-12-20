@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Download, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import type { PasskeyAccountRecord } from "@stealthbridge/sdk/passkey";
 import { shortAddress } from "@/components/app-shell";
+import { MakeRecoveryKey, OpenRecoveryKey } from "@/components/passkey/recovery-key";
 import { AddressDisplay } from "@/components/ui/address-field";
 import { Stepper } from "@/components/ui/stepper";
 import {
-  DAILY_LIMIT_TEXT, accountErrorMessage, createAccount, deployAccount, findAccount, isDeployed, keyBackup, restoreAccount, saveFile, setAccountMode,
+  DAILY_LIMIT_TEXT, accountErrorMessage, createAccount, deployAccount, findAccount, heldRecoveryKey, isDeployed, keyBackup, restoreAccount, saveFile, setAccountMode,
+  signedInWithPasskey,
 } from "@/lib/passkey-account";
 import { walletSigner } from "@/lib/stellar-wallets";
 import { reportClientError } from "@/lib/error-report";
@@ -25,8 +27,8 @@ const stepIndex = (s: Step) => (s === "start" || s === "loading" ? 0 : s === "ba
 
 /**
  * Create a passkey account: the passkey on this device becomes the payment
- * key, the signed-in Stellar wallet (the guardian) approves the account's
- * creation once and stays the recovery key. The wizard resumes from what this
+ * key; the guardian (the signed-in Stellar wallet, or a separate recovery
+ * key) approves the account's creation once and stays the recovery key. The wizard resumes from what this
  * browser already holds, so a closed tab never loses a created passkey.
  */
 export function PasskeyOnboarding({ address }: { address: string }) {
@@ -41,6 +43,11 @@ export function PasskeyOnboarding({ address }: { address: string }) {
   const [needs, setNeeds] = useState<null | "backup" | "address">(null);
   const [file, setFile] = useState<File | null>(null);
   const [account, setAccount] = useState("");
+  /** Who may replace the passkey: the signed-in wallet, or a separate key (its address once the file is saved). */
+  const [separate, setSeparate] = useState(false);
+  const [recovery, setRecovery] = useState<string | null>(null);
+  /** The separate recovery key was opened from its file again (after a reload). */
+  const [, setOpened] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -60,9 +67,12 @@ export function PasskeyOnboarding({ address }: { address: string }) {
   };
 
   async function create() {
+    const guardian = separate ? recovery : address;
+    if (!guardian) return;
     setBusy("create"); setError(null);
     try {
-      const made = await createAccount(address, `StealthBridge ${address.slice(0, 4)}…${address.slice(-4)}`);
+      // The name shows in the password manager and may sync: don't tie a separate key's account to the wallet.
+      const made = await createAccount(guardian, separate ? "StealthBridge account" : `StealthBridge ${address.slice(0, 4)}…${address.slice(-4)}`, address);
       setRecord(made.record);
       setStep(made.backupRequired ? "backup" : "deploy");
     } catch (e) { fail(e); } finally { setBusy(""); }
@@ -104,12 +114,13 @@ export function PasskeyOnboarding({ address }: { address: string }) {
     if (!record) return;
     setBusy("deploy"); setError(null);
     try {
-      await deployAccount(record, walletSigner(address).signer);
+      await deployAccount(record, record.guardian === address ? walletSigner(address).signer : heldRecoveryKey(record.guardian)!);
       setAccountMode(address, "passkey");
       setStep("done");
     } catch (e) { fail(e); } finally { setBusy(""); }
   }
 
+  const own = record?.guardian === address;
   if (step === "loading") return <div className="sb-panel" role="status" aria-label="Checking this device"><span className="sb-skeleton block h-24" /></div>;
 
   return (
@@ -121,11 +132,25 @@ export function PasskeyOnboarding({ address }: { address: string }) {
             <h2 id="passkey-step" className="sb-h3">How this works</h2>
             <ul className="sb-check-list" data-testid="passkey-explainer">
               <li><strong>Your passkey is your payment key.</strong> It stays on this device (or in your password manager, if it syncs passkeys). It approves adding funds to your private balance. There&apos;s no seed phrase to write down.</li>
-              <li><strong>Your Stellar wallet is your recovery key.</strong> You&apos;re connected as <span className="sb-mono">{shortAddress(address)}</span>. It approves the creation of the account once, now, and is the only way to replace the passkey if you lose it. It can&apos;t spend from the account; it can only replace the passkey.</li>
+              <li><strong>A recovery key can replace the passkey.</strong> It approves the creation of the account once, now, and is the only way to replace the passkey if you lose it. You choose which key below, and it can&apos;t be changed later.</li>
               <li><strong>What the passkey can do.</strong> Only add funds to your private balance, up to {DAILY_LIMIT_TEXT}. Sending privately and withdrawing don&apos;t need the passkey. StealthBridge pays the network fee on Stellar Testnet.</li>
               <li><strong>Testnet only.</strong> Test assets, no real money.</li>
             </ul>
-            <p className="m-0 text-[14px] text-ink-2">Adding funds from a passkey account is a public Stellar transaction, like adding from a wallet. You still need to sign in with your wallet each time you open StealthBridge.</p>
+            <p className="m-0 text-[14px] text-ink-2">Adding funds from a passkey account is a public Stellar transaction, like adding from a wallet. {signedInWithPasskey(address) ? "" : "You still need to sign in with your wallet each time you open StealthBridge."}</p>
+            {!needs ? (
+              <fieldset className="m-0 grid gap-3 border-0 p-0" disabled={busy !== ""}>
+                <legend className="sb-label mb-2">Recovery key</legend>
+                <label className="flex items-start gap-3 text-[15px]">
+                  <input type="radio" name="recovery" className="mt-1" checked={!separate} onChange={() => setSeparate(false)} />
+                  <span><strong>Use my connected wallet</strong> (<span className="sb-mono">{shortAddress(address)}</span>). Nothing extra to keep, but anyone can see on Stellar that this wallet and the account belong together.</span>
+                </label>
+                <label className="flex items-start gap-3 text-[15px]">
+                  <input type="radio" name="recovery" className="mt-1" checked={separate} onChange={() => setSeparate(true)} />
+                  <span><strong>Use a separate recovery key.</strong> Nothing on Stellar links the account to your wallet through it, but you must keep its file and passphrase safe.</span>
+                </label>
+                {separate ? <MakeRecoveryKey onReady={setRecovery} onChange={() => setRecovery(null)} /> : null}
+              </fieldset>
+            ) : null}
             {error ? (
               <div className="grid gap-3">
                 <p className="sb-alert m-0" data-tone="danger" role="alert">{error.text}</p>
@@ -151,7 +176,7 @@ export function PasskeyOnboarding({ address }: { address: string }) {
               </Form>
             ) : (
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className="sb-btn sb-btn-primary" disabled={busy !== ""} aria-busy={busy === "create"} onClick={() => void create()}>
+              <button type="button" className="sb-btn sb-btn-primary" disabled={busy !== "" || (separate && !recovery)} aria-busy={busy === "create"} onClick={() => void create()}>
                 {busy === "create" ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Waiting for your passkey…</> : <><KeyRound size={16} aria-hidden /> Create a passkey</>}
               </button>
               <button type="button" className="sb-btn sb-btn-ghost" disabled={busy !== ""} aria-busy={busy === "restore"} onClick={() => void restore()}>
@@ -189,15 +214,22 @@ export function PasskeyOnboarding({ address }: { address: string }) {
         {step === "deploy" && record ? (
           <>
             <h2 id="passkey-step" className="sb-h3">Create the account on Stellar</h2>
-            <p className="m-0 text-[15px] text-ink-2">Your Stellar wallet (<span className="sb-mono">{shortAddress(address)}</span>) approves the account once. StealthBridge pays the network fee on Testnet. This is a public Stellar transaction; it creates an empty account and moves no funds.</p>
+            <p className="m-0 text-[15px] text-ink-2">{own ? <>Your Stellar wallet (<span className="sb-mono">{shortAddress(address)}</span>)</> : "Your recovery key"} approves the account once. StealthBridge pays the network fee on Testnet. This is a public Stellar transaction; it creates an empty account and moves no funds.</p>
             <p className="m-0 text-[14px] text-ink-2" data-testid="relay-note">{RELAY_NOTE}</p>
-            {busy === "deploy" ? <p className="m-0 flex items-center gap-2 text-[15px]" role="status" aria-live="polite" data-testid="deploy-progress"><Loader2 size={16} className="animate-spin text-mint" aria-hidden /> Approve in your wallet, then wait while Stellar confirms. This can take up to a minute.</p> : null}
+            {busy === "deploy" ? <p className="m-0 flex items-center gap-2 text-[15px]" role="status" aria-live="polite" data-testid="deploy-progress"><Loader2 size={16} className="animate-spin text-mint" aria-hidden /> {own ? "Approve in your wallet, then wait" : "Wait"} while Stellar confirms. This can take up to a minute.</p> : null}
             {error ? <p className="sb-field-error m-0" role="alert">{error.text}</p> : null}
-            <div>
-              <button type="button" className="sb-btn sb-btn-primary" disabled={busy !== ""} aria-busy={busy === "deploy"} onClick={() => void deploy()}>
-                <ShieldCheck size={16} aria-hidden /> Approve in your wallet and create the account
-              </button>
-            </div>
+            {own || heldRecoveryKey(record.guardian) ? (
+              <div>
+                <button type="button" className="sb-btn sb-btn-primary" disabled={busy !== ""} aria-busy={busy === "deploy"} onClick={() => void deploy()}>
+                  <ShieldCheck size={16} aria-hidden /> {own ? "Approve in your wallet and create the account" : "Create the account"}
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-3">
+                <p className="m-0 text-[15px] text-ink-2">The recovery key isn&apos;t kept on this device, so open its file to approve.</p>
+                <OpenRecoveryKey expected={record.guardian} onOpen={() => setOpened((n) => n + 1)} />
+              </div>
+            )}
           </>
         ) : null}
 
@@ -208,7 +240,7 @@ export function PasskeyOnboarding({ address }: { address: string }) {
             <ul className="sb-check-list">
               <li>The passkey can only add funds to your private balance, up to {DAILY_LIMIT_TEXT}.</li>
               <li>{record.keySource === "passkey-prf" ? "Your private keys come from your passkey, so the same passkey opens them on another device. A backup file in Settings is still a good idea." : "Your private keys are kept on this device, so keep your backup file safe."}</li>
-              <li>To add funds, first send test EURC or USDC from your Stellar wallet to the account. Its address is under Details on the Balance page.</li>
+              <li>To add funds, first send test EURC or USDC to the account. Its address is under Details on the Balance page.{own ? "" : " Sending them from your everyday wallet links the two on Stellar."}</li>
             </ul>
             <details className="text-[15px]">
               <summary className="cursor-pointer text-ink-2">Details</summary>

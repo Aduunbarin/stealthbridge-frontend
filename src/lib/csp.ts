@@ -18,7 +18,8 @@
  * Kit 2.8.0 modules the app loads, src/lib/stellar-wallets.ts).
  */
 export const API_ORIGIN = "https://stealthbridge-backend.vercel.app";
-export const STELLAR_ORIGINS = ["https://soroban-testnet.stellar.org", "https://horizon-testnet.stellar.org"] as const;
+/** RPC, Horizon, and Friendbot, which creates a recovery key's account on Testnet. */
+export const STELLAR_ORIGINS = ["https://soroban-testnet.stellar.org", "https://horizon-testnet.stellar.org", "https://friendbot.stellar.org"] as const;
 /** Wallet icons used by the Stellar Wallets Kit modules in src/lib/stellar-wallets.ts. */
 export const IMG_HOSTS = ["https://stellar.creit.tech", "https://uni.onekey-asset.com", "https://scopuly.com"] as const;
 /** Albedo's implicit-mode iframe (@albedo-link/intent). */
