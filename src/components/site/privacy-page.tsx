@@ -159,6 +159,7 @@ export function PrivacyPage() {
           <div className="sb-container grid gap-4 lg:grid-cols-2">
             <div data-reveal className="sb-panel grid content-start gap-4 !p-8">
               <h2 id="who-title" className="sb-h3">Who builds what</h2>
+              <Link href="/docs#privacy" className="sb-link min-h-11">Read the payment guides</Link>
               <p className="text-[15px] text-ink-2">The shielded pool is <a className="font-semibold text-mint hover:underline" href="https://github.com/NethermindEth/stellar-private-payments" target="_blank" rel="noreferrer">Stellar Private Payments</a>, built by Nethermind. It is an unaudited developer preview that runs on Stellar Testnet only. StealthBridge builds the app, the SDK and the business tools on top of it, and writes no cryptography of its own.</p>
             </div>
             <div data-reveal className="sb-panel grid content-start gap-4 !p-8">
