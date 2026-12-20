@@ -134,7 +134,7 @@ export function DevelopersPage() {
             <div className="grid gap-4">
               <pre data-reveal className="sb-code"><code><span className="text-ink-3">$ </span>{SDK_INSTALL}</code></pre>
               <pre data-reveal className="sb-code"><code>{QUICKSTART}</code></pre>
-              <p data-reveal className="flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
+              <p className="flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
                 <Link href="/docs#developers" className="sb-link min-h-11">Developer guides</Link>
                 <a href={NPM_PACKAGE_URL} target="_blank" rel="noreferrer" className="sb-link"><Package size={15} aria-hidden /> @stealthbridge/sdk on npm <ArrowUpRight size={14} aria-hidden /></a>
                 <a href={`${GITHUB_ORG}/stealthbridge-sdk`} target="_blank" rel="noreferrer" className="sb-link"><Github size={15} aria-hidden /> SDK source and docs <ArrowUpRight size={14} aria-hidden /></a>

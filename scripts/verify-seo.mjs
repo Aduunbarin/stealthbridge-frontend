@@ -7,8 +7,8 @@ const robots = read("robots.ts");
 const site = read("site-metadata.ts");
 const root = read("layout.tsx");
 assert.match(site, /https:\/\/stealthbridge\.vercel\.app/);
-assert.match(site, /PUBLIC_ROUTES = \["\/", "\/send", "\/business", "\/developers", "\/privacy", "\/status"\]/);
-for (const page of ["send", "business", "developers", "privacy", "status"]) {
+assert.match(site, /PUBLIC_ROUTES = \["\/", "\/send", "\/business", "\/developers", "\/privacy", "\/status", "\/docs"\]/);
+for (const page of ["send", "business", "developers", "privacy", "status", "docs"]) {
   const source = read(page + "/page.tsx");
   assert.match(source, new RegExp(`canonical: "/${page}"`), page + " canonical");
   assert.match(source, /description,/, page + " description");

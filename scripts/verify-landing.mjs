@@ -35,11 +35,12 @@ try{
  await expectPage("/business",["StealthBridge Business","Create a business workspace","Live on Testnet","Coming next","Team and roles","API keys and webhooks","Private payouts and approvals"]);
  await expectPage("/developers",["Build private","stablecoin payments.","npm i @stealthbridge/sdk","canonicalStellarAccountAddress","stealthbridge-contracts","Apache-2.0","https://www.npmjs.com/package/@stealthbridge/sdk"]);
  await expectPage("/privacy",["What the ledger sees.","Stellar Private Payments","unaudited developer preview","Deposit","Withdraw"]);
+ await expectPage("/docs",["Payment guides","Getting started","Deposits and withdrawals are public","Recovery","Business basics","npm i @stealthbridge/sdk","Webhook delivery"]);
  const login=await (await fetch(BASE+"/login")).text();
  for(const phrase of ["Connect your wallet","Stellar Testnet","Connect a Stellar wallet"])assert.ok(login.includes(phrase),"/login missing "+phrase);
  console.log("PASS /login");
  const sitemap=await (await fetch(BASE+"/sitemap.xml")).text();
- for(const path of ["/send","/business","/developers","/privacy","/status"])assert.ok(sitemap.includes("https://stealthbridge.vercel.app"+path+"<"),"sitemap missing "+path);
+ for(const path of ["/send","/business","/developers","/privacy","/status","/docs"])assert.ok(sitemap.includes("https://stealthbridge.vercel.app"+path+"<"),"sitemap missing "+path);
  console.log("PASS sitemap lists every public page");
  const platform=await fetch(BASE+"/platform",{redirect:"manual"});
  assert.equal(platform.status,308,"/platform redirects permanently");

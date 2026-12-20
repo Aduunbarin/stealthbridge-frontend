@@ -138,3 +138,23 @@ test("public pages fit a phone and use no text under 12px",async({page})=>{
   expect(tiny,path).toEqual([]);
  }
 });
+
+test("the public guides are reachable by keyboard and fit the viewport",async({page})=>{
+ for(const [path,name,section] of [["/privacy","Read the payment guides","privacy"],["/developers","Developer guides","developers"]]){
+  await page.goto(path);
+  const link=page.getByRole("link",{name,exact:true});
+  await link.focus();
+  await link.press("Enter");
+  await expect(page).toHaveURL(new RegExp("/docs#"+section+"$"));
+  await expect(page.locator("#"+section+" h2")).toBeVisible();
+ }
+ const topics=page.getByRole("navigation",{name:"Guide topics"});
+ await expect(topics.getByRole("link")).toHaveCount(5);
+ for(const link of await topics.getByRole("link").all()){
+  await link.focus();
+  await expect(link).toBeFocused();
+  await link.press("Enter");
+  await expect(page.locator("section:target h2")).toHaveText((await link.innerText()).replace(/^0\d\s*/, ""));
+ }
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
