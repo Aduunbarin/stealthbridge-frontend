@@ -52,7 +52,7 @@ const FLOW = [
   { where: "device", title: "Add funds", by: "@stealthbridge/sdk/private", text: "The wallet or passkey approves a deposit into the pool. Keys are derived and kept in the browser.", seen: "Public: the depositing account and the amount." },
   { where: "device", title: "Prove", by: "stellar-private-payments 0.5.0", text: "The browser builds the payment and its zero-knowledge proof. The recipient's note is encrypted to their key.", seen: "Nothing has left the device." },
   { where: "server", title: "Hide the sender", by: "private_relay.rs (optional)", text: "The relay checks the transaction and signs it as a shared account.", seen: "The relay sees which signed-in session asked. Never keys or private amounts." },
-  { where: "public", title: "Settle", by: "Pool contract and Groth16 verifier", text: "Stellar checks the proof and records commitments, nullifiers and encrypted notes.", seen: "Public: a pool transaction, its time and the submitting account. Not to whom or how much." },
+  { where: "public", title: "Settle", by: "Pool contract and proof verifier", text: "Stellar checks the proof and records the new notes, encrypted.", seen: "Public: a pool transaction, its time and the submitting account. Not to whom or how much." },
   { where: "device", title: "Receive", by: "@stealthbridge/sdk/private", text: "The recipient's browser scans public pool events and decrypts its own notes.", seen: "Only the recipient learns the payment arrived." },
   { where: "public", title: "Withdraw", by: "Pool contract and asset contract", text: "Funds leave the pool to a Stellar address.", seen: "Public: the receiving account and the amount." },
 ] as const;

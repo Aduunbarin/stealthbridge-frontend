@@ -98,7 +98,7 @@ test("audience tabs and questions work from the keyboard",async({page})=>{
 
 test("Developers: the payment figure says where each step runs and what is public",async({page})=>{
  await page.goto("/developers");
- const steps=page.getByTestId("payment-flow").getByRole("listitem");
+ const steps=page.getByTestId("payment-flow").locator("li");
  await expect(steps).toHaveCount(6);
  for(const [i,title,where] of [[0,"Add funds","On the user's device"],[1,"Prove","On the user's device"],[2,"Hide the sender","StealthBridge server"],[3,"Settle","Public on Stellar"],[4,"Receive","On the user's device"],[5,"Withdraw","Public on Stellar"]] as const){
   await expect(steps.nth(i)).toContainText(title);
