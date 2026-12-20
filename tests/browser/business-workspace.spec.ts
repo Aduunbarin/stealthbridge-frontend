@@ -23,8 +23,8 @@ test("switching workspaces changes the navigation; viewers don't see owner areas
  await page.goto(`/app/business/${OTHER}/developers`);
  await expect(page.getByRole("heading",{name:"Owners and admins only"})).toBeVisible();
  await page.goto(`/app/business/${OTHER}/payouts`);
- await expect(page.getByText("Coming next")).toBeVisible();
- await expect(page.locator("main form")).toHaveCount(0);
+ await expect(page.getByRole("heading",{name:"No payouts yet"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"New payout"})).toHaveCount(0);
  await page.goto("/app/business/5c1a395f-249c-4907-b657-d48df4b38d28");
  await expect(page.getByRole("heading",{name:"You're not a member of this business"})).toBeVisible();
 });

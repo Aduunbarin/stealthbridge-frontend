@@ -57,11 +57,11 @@ test("business screens read memberships from the backend and never pay",async()=
  assert.match(workspaces,/getAccountDirectory\(address, ctl\.signal\)/);
  assert.match(workspaces,/loadBusinessOnboarding\(address, ctl\.signal\)/);
  assert.match(workspaces,/Promise\.allSettled\(/);
- for(const f of ["overview","team","profile","developers","create","coming-next","gate"]){
+ for(const f of ["overview","team","profile","developers","create","payouts","payout-parts","payout-import","approvals","gate"]){
   const src=await readFile(`src/components/business/${f}.tsx`,"utf8");
   assert.doesNotMatch(src,/localStorage|mockOrganization|fakeBalance|sendTransaction|approveTransfer/i,f);
  }
  const dev=await readFile("src/components/business/developers.tsx","utf8");
- assert.match(dev,/No API route accepts these keys yet/);
+ assert.match(dev,/A key can&apos;t move money/);
  assert.match(dev,/won&apos;t be shown again/);
 });

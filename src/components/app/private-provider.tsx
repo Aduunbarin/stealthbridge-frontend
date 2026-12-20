@@ -222,7 +222,7 @@ type OpState = { progress: ProgressEvent | null; receipt: Receipt | null; error:
 export function useOperation() {
   const { client, refresh, exclusive } = usePrivatePayments();
   const [op, setOp] = useState<OpState>({ progress: null, receipt: null, error: null, errorCode: null, busy: false });
-  const run = useCallback(async (go: (c: AppPrivateClient, onProgress: (e: ProgressEvent) => void) => Promise<Receipt>) => {
+  const run = useCallback(async (go: (c: AppPrivateClient, onProgress: (e: ProgressEvent) => void) => Promise<Receipt | null>) => {
     setOp({ progress: { stage: "preparing" }, receipt: null, error: null, errorCode: null, busy: true });
     try {
       const c = client();
