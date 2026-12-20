@@ -10,7 +10,7 @@ export default async function Withdraw() {
   const identity = await requireWalletIdentity();
   return (
     <div className="sb-page max-w-[640px]">
-      <PageHeader title="Move to public balance" description="Take test EURC or USDC out of the shielded pool to your own Stellar account." />
+      <PageHeader title="Move to public balance" description="Take test EURC or USDC out of the shielded pool to a public Stellar account." />
       <WithdrawFlow address={identity.address} />
     </div>
   );

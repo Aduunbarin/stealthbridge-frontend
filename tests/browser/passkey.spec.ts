@@ -64,8 +64,8 @@ async function standIns(page: Page, o: { deployFails?: string } = {}) {
         const r = { id: "p1", kind: "private-send", asset, amount, confirmedAt: new Date().toISOString(), ledger: 6_100_002, txHash: "cd".repeat(32), rows: [] };
         receipts.unshift(r); return r;
       },
-      async withdraw(_to: string, asset: string, amount: string, o: { hideSender?: boolean } = {}) {
-        w.__calls.push(o.hideSender ? "withdraw:hidden" : "withdraw:own");
+      async withdraw(to: string, asset: string, amount: string, o: { hideSender?: boolean } = {}) {
+        w.__calls.push(o.hideSender ? "withdraw:hidden" : "withdraw:own", `withdraw-to:${to}`);
         const r = { id: "w1", kind: "withdraw", asset, amount, confirmedAt: new Date().toISOString(), ledger: 6_100_003, txHash: "ef".repeat(32), rows: [] };
         receipts.unshift(r); return r;
       },
@@ -105,13 +105,26 @@ async function backupStep(page: Page) {
 }
 
 /** A finished passkey account on `localhost`, ready to use in passkey mode. */
-async function accountReady(page: Page, prf: boolean) {
+async function accountReady(page: Page, prf: boolean): Promise<{ guardian: string }> {
   await authenticator(page, prf);
   await standIns(page);
-  await signIn(page, BASE);
+  const guardian = await signIn(page, BASE);
   await createPasskey(page);
   if (!prf) await backupStep(page);
   await finishDeploy(page);
+  return { guardian };
+}
+
+/** A valid Testnet-style account that is neither the recovery wallet nor the passkey account. */
+const OTHER_ACCOUNT = "GAAACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7JZX";
+/** Whether every recipient the app looks up exists on Stellar. */
+async function recipientAnswers(page: Page, found: boolean) {
+  const url = "**/api/public/classic-recipient/*";
+  await page.unroute(url);
+  await page.route(url, (route) => route.fulfill({ json: {
+    schema_version: 1, network: "testnet", source: "stellar-horizon/account-presence", address: route.request().url().split("/").pop(),
+    observed_at_unix: Math.floor(Date.now() / 1000), classic_account_found: found, ownership_verified: false, asset_acceptance_verified: false, payment_execution_enabled: false,
+  } }));
 }
 
 /**
@@ -319,11 +332,61 @@ test.describe("passkey account in a browser with a virtual authenticator", () =>
 
     await page.goto(`${BASE}/app/withdraw`);
     await page.getByRole("button", { name: "Open private balance" }).click();
-    await expect(page.getByTestId("passkey-relay-note")).toContainText("always submitted by the StealthBridge relay");
     await page.locator("#withdraw-amount").last().fill("1");
+    await recipientAnswers(page, true);
+    await page.locator("#withdraw-to").last().fill(OTHER_ACCOUNT);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByTestId("passkey-relay-note")).toContainText("always submitted by the StealthBridge relay");
     await page.getByRole("button", { name: "Move to public balance" }).click();
     await expect(page.getByTestId("confirmed-receipt")).toBeVisible();
     expect(await calls(page)).toContain("withdraw:hidden");
+  });
+
+  test("passkey session: a withdrawal asks where to every time and says when the address is linked", async ({ page }) => {
+    const { guardian } = await accountReady(page, true);
+    await page.goto(`${BASE}/app/withdraw`);
+    await page.getByRole("button", { name: "Open private balance" }).click();
+    const to = page.locator("#withdraw-to").last();
+    const next = page.getByRole("button", { name: "Continue" });
+    await page.locator("#withdraw-amount").last().fill("1");
+
+    // Nothing is filled in, and a wrong address goes no further.
+    await expect(to).toHaveValue("");
+    await next.click();
+    await expect(page.getByText("Enter the Stellar address to pay out to.")).toBeVisible();
+    for (const bad of [OTHER_ACCOUNT.slice(0, -1) + "A", "C".repeat(56), "sbz1:" + "c".repeat(64)]) {
+      await to.fill(bad);
+      await next.click();
+      await expect(page.getByText("Enter a Stellar account address. It starts with G.")).toBeVisible();
+    }
+    await recipientAnswers(page, false);
+    await to.fill(OTHER_ACCOUNT);
+    await next.click();
+    await expect(page.getByText("This account isn't on Stellar Testnet yet.")).toBeVisible();
+
+    // Another account: shown in full as public, with no note.
+    await recipientAnswers(page, true);
+    await page.reload();
+    await page.getByRole("button", { name: "Open private balance" }).click();
+    await page.locator("#withdraw-amount").last().fill("1");
+    await to.fill(OTHER_ACCOUNT);
+    await next.click();
+    const row = page.locator(".sb-receipt-row", { hasText: OTHER_ACCOUNT });
+    await expect(row).toContainText("Public");
+    await expect(page.getByTestId("withdraw-link-note")).toHaveCount(0);
+
+    // The recovery wallet: a note, and it can still be used.
+    await page.getByRole("button", { name: "Back" }).click();
+    await to.fill(guardian);
+    await next.click();
+    await expect(page.getByTestId("withdraw-link-note")).toContainText("people can connect this withdrawal to the deposits");
+    await page.getByRole("button", { name: "Move to public balance" }).click();
+    await expect(page.getByTestId("confirmed-receipt")).toBeVisible();
+    expect((await calls(page)).filter((c) => c.startsWith("withdraw-to:"))).toEqual([`withdraw-to:${guardian}`]);
+
+    // The next withdrawal starts empty again.
+    await page.reload();
+    await expect(to).toHaveValue("");
   });
 
   test("passkey session: receiving says a passkey account can't publish to the key registry", async ({ page }) => {
