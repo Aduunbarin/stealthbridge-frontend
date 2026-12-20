@@ -54,12 +54,13 @@ test("balance separates private and public, with loading, empty, error and data 
  await expect(page.getByRole("button",{name:"Unlock private balance"})).toBeVisible();
  await expect(page.getByRole("heading",{name:"No private funds yet"})).toHaveCount(0);
  // Desktop: private and public side by side, private first.
- const privatePanel=await page.locator('section[aria-labelledby="private-title"]').boundingBox();
- const publicPanel=await page.locator('section[aria-labelledby="public-title"]').boundingBox();
- expect(privatePanel).not.toBeNull();
- expect(publicPanel).not.toBeNull();
- expect(Math.abs(privatePanel!.y-publicPanel!.y)).toBeLessThan(2);
- expect(publicPanel!.x).toBeGreaterThan(privatePanel!.x+privatePanel!.width-2);
+ // Measured together: the pool history notice can appear above both at any moment.
+ const [privatePanel,publicPanel]=await page.evaluate(()=>["private-title","public-title"].map(id=>{
+  const {x,y,width}=document.querySelector(`section[aria-labelledby="${id}"]`)!.getBoundingClientRect();
+  return {x,y,width};
+ }));
+ expect(Math.abs(privatePanel.y-publicPanel.y)).toBeLessThan(2);
+ expect(publicPanel.x).toBeGreaterThan(privatePanel.x+privatePanel.width-2);
 });
 
 test("send validates, reviews what is private and public, and needs an unlocked balance to approve",async({page})=>{
