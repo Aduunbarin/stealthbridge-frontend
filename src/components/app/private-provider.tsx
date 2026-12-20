@@ -16,7 +16,7 @@ type Status =
   | { state: "locked" }
   | { state: "unlocking"; step?: string }
   | { state: "ready"; caps: WalletCapabilities }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; reload?: boolean }
   /** Private payments can't run on this device right now (not a wallet problem): say so instead of offering Unlock again. */
   | { state: "unavailable"; message: string };
 
@@ -144,10 +144,11 @@ export function PrivatePaymentsProvider({ address, children }: { address: string
       void topUpRelayTokens();
       await read(c, true);
     } catch (e) {
-      console.error("unlock failed", (e as { code?: string })?.code, (e as Error)?.message, (e as { cause?: unknown })?.cause);
       const code = (e as { code?: string })?.code;
       reportClientError(e);
-      setStatus({ state: code && UNAVAILABLE_CODES.has(code) ? "unavailable" : "error", message: unlockErrorMessage(e) });
+      const message = unlockErrorMessage(e);
+      if (code && UNAVAILABLE_CODES.has(code)) setStatus({ state: "unavailable", message });
+      else setStatus({ state: "error", message, reload: code === "ARTIFACT_MISMATCH" });
     }
   }, [address, mode, read, exclusive]);
 
@@ -177,9 +178,15 @@ export function UnlockPrivate({ compact = false }: { compact?: boolean }) {
       </p>
       {status.state === "error" ? <p className="sb-field-error m-0" role="alert">{status.message}</p> : null}
       <div>
-        <button type="button" className="sb-btn sb-btn-primary" onClick={() => void unlock()} disabled={busy} aria-busy={busy}>
-          {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {status.state === "unlocking" && status.step ? status.step : passkey ? "Opening…" : "Approve in your wallet…"}</> : <><KeyRound size={16} aria-hidden /> {passkey ? "Open private balance" : "Unlock private balance"}</>}
-        </button>
+        {status.state === "error" && status.reload ? (
+          <button type="button" className="sb-btn sb-btn-secondary" onClick={() => window.location.reload()}>
+            <RefreshCw size={16} aria-hidden /> Reload page
+          </button>
+        ) : (
+          <button type="button" className="sb-btn sb-btn-primary" onClick={() => void unlock()} disabled={busy} aria-busy={busy}>
+            {busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> {status.state === "unlocking" && status.step ? status.step : passkey ? "Opening…" : "Approve in your wallet…"}</> : <><KeyRound size={16} aria-hidden /> {passkey ? "Open private balance" : "Unlock private balance"}</>}
+          </button>
+        )}
       </div>
     </div>
   );
