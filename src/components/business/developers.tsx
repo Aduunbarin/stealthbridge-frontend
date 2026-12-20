@@ -287,7 +287,7 @@ export function BusinessDevelopers({ id }: { id: string }) {
             <section className="sb-panel grid content-start gap-3 md:!p-8" aria-labelledby="sdk-title">
               <h2 id="sdk-title" className="sb-section-title">SDK</h2>
               <pre className="sb-code"><code>{SDK_INSTALL}</code></pre>
-              <p className="text-[15px] text-ink-2">Validators and typed clients today. Private payments land in the next release.</p>
+              <p className="text-[15px] text-ink-2">Private payments on Stellar Testnet, validators and typed clients.</p>
               <div className="flex flex-wrap gap-x-5">
                 <a className="sb-link" href="/developers#quickstart">Quickstart</a>
                 <a className="sb-link" href={NPM_PACKAGE_URL} target="_blank" rel="noreferrer">npm <ArrowUpRight size={14} aria-hidden /></a>
