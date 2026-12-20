@@ -160,6 +160,23 @@ test("an engine file that fails to download is a clear network error, and Unlock
  expect(wasm.filter(u=>u.includes("/prover-worker-module_bg.wasm"))).toHaveLength(1);
 });
 
+test("one stale engine response recovers without a page reload or a second unlock",async({page})=>{
+ await withFakeClient(page);
+ let attempts=0;
+ await page.route("**/spp/js/index.js",async route=>{
+  if(++attempts===1)await route.fulfill({status:200,contentType:"application/javascript",body:"// stale release"});
+  else await route.continue();
+ });
+ await signIn(page);
+ await page.goto("/app");
+ await page.getByRole("button",{name:"Unlock private balance"}).first().click();
+ await expect(page.getByText("No private funds yet")).toBeVisible();
+ expect(attempts).toBe(2);
+ await expect(page.getByRole("button",{name:"Reload page"})).toHaveCount(0);
+ const calls=await page.evaluate(()=>(window as unknown as {__calls:string[]}).__calls);
+ expect(calls.filter(c=>c.startsWith("connect:"))).toHaveLength(1);
+});
+
 test("a changed engine file is refused before the wallet is asked for anything",async({page})=>{
  await withFakeClient(page);
  await page.route("**/spp/dist/workers/prover-worker-module.js",async r=>{const res=await r.fetch();await r.fulfill({response:res,body:await res.text()+"\n//"});});
