@@ -5,7 +5,7 @@ import { ArrowUpRight, Github, Menu, X } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { GITHUB_ORG, NPM_PACKAGE_URL, ROADMAP_URL, SECURITY_REPORT_URL } from "@/lib/site-links";
 
-export type SitePage = "home" | "send" | "business" | "developers" | "privacy" | "status" | "login";
+export type SitePage = "home" | "send" | "business" | "developers" | "privacy" | "status" | "docs" | "login";
 
 const NAV: { href: string; label: string; page: SitePage }[] = [
   { href: "/send", label: "Personal", page: "send" },
